@@ -1,0 +1,29 @@
+<!-- @dsCard group="Frame" height=96 subtitle="Follow one tool through the run" -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Inter:wght@400;500;600&display=swap">
+<style>body{margin:0}</style>
+</head>
+<body>
+<div class="lab-page">
+<div class="lab-picker">
+<p class="lab-label" style="margin:0">Follow one tool</p>
+<div class="lab-picker__tabs" role="group" aria-label="Choose a tool">
+<button type="button" class="lab-picker__tab" aria-pressed="true"><span class="lab-tile lab-tile--servicedesk" aria-hidden="true">SD</span>Service desk</button>
+<button type="button" class="lab-picker__tab" aria-pressed="false"><span class="lab-tile lab-tile--chat" aria-hidden="true">CH</span>Team chat</button>
+<button type="button" class="lab-picker__tab" aria-pressed="false"><span class="lab-tile lab-tile--ads" aria-hidden="true">AD</span>Ad platform</button>
+<button type="button" class="lab-picker__tab" aria-pressed="false"><span class="lab-tile lab-tile--identity" aria-hidden="true">ID</span>Okta</button>
+</div>
+</div>
+<script>
+document.querySelectorAll('.lab-picker__tab').forEach(function (b) {
+  b.addEventListener('click', function () {
+    document.querySelectorAll('.lab-picker__tab').forEach(function (o) { o.setAttribute('aria-pressed', o === b ? 'true' : 'false'); });
+  });
+});
+</script>
+</div>
+</body>
+</html>

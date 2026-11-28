@@ -1,0 +1,50 @@
+<!-- @dsCard group="Tool windows" height=300 subtitle="Frame for any simulated or real tool" -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Inter:wght@400;500;600&display=swap">
+<style>body{margin:0}</style>
+</head>
+<body>
+<div class="lab-page">
+<div class="lab-workspace">
+<section class="lab-window" aria-labelledby="t1">
+<div class="lab-window__bar">
+<span class="lab-tile lab-tile--identity" aria-hidden="true">ID</span>
+<h2 class="lab-window__title" id="t1">Okta · System Log</h2>
+<span class="lab-window__end"><span class="lab-tag lab-tag--real">Real org</span></span>
+</div>
+<div class="lab-window__body"><p style="margin:0;color:var(--muted)">Synthetic users only. The agent reads these events and never writes to Okta.</p></div>
+</section>
+<section class="lab-window lab-window--active" aria-labelledby="t2">
+<div class="lab-window__bar">
+<span class="lab-tile lab-tile--servicedesk" aria-hidden="true">SD</span>
+<h2 class="lab-window__title" id="t2">Service desk</h2>
+<span class="lab-tag lab-tag--acting">Acting now</span>
+<span class="lab-window__end"><span class="lab-tag lab-tag--sim">Simulated</span></span>
+</div>
+<div class="lab-window__body"><p style="margin:0">Any tool's content goes here: a record, a table, a thread.</p></div>
+</section>
+<section class="lab-window" aria-labelledby="t3">
+<div class="lab-window__bar">
+<span class="lab-tile lab-tile--warehouse" aria-hidden="true">WH</span>
+<h2 class="lab-window__title" id="t3">Warehouse system · Users</h2>
+<span class="lab-window__end"><span class="lab-tag lab-tag--sim">Simulated</span></span>
+</div>
+<p class="lab-window__note"><strong>Teo's screen.</strong> The agent has no account here and the system has no API, so it never sees this view.</p>
+<div class="lab-window__body"><p style="margin:0;color:var(--muted)">Owner-only view.</p></div>
+</section>
+<section class="lab-window" aria-labelledby="t4">
+<div class="lab-window__bar">
+<span class="lab-tile lab-tile--ads" aria-hidden="true">AD</span>
+<h2 class="lab-window__title" id="t4">Ad platform · Users and access</h2>
+<span class="lab-tag lab-tag--acting">Next</span>
+<span class="lab-window__end"><span class="lab-tag lab-tag--sim">Simulated</span></span>
+</div>
+<div class="lab-window__body"><p style="margin:0">Tiles: identity, servicedesk, chat, ads, warehouse.</p></div>
+</section>
+</div>
+</div>
+</body>
+</html>
