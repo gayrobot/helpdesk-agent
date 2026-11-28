@@ -258,7 +258,12 @@ function pickerCsp(redirectUri: string): string {
   );
 }
 
-function htmlReply(status: number, body: string, csp: string): Response {
+function htmlReply(
+  status: number,
+  body: string,
+  csp: string,
+  referrer: "no-referrer" | "same-origin" = "no-referrer",
+): Response {
   return new Response(body, {
     status,
     headers: {
@@ -267,6 +272,9 @@ function htmlReply(status: number, body: string, csp: string): Response {
       "Cross-Origin-Resource-Policy": "same-origin",
       "X-Frame-Options": "DENY",
       "Content-Security-Policy": csp,
+      // The picker only: under no-referrer a browser's form POST carries `Origin: null`,
+      // and the same-origin check on that POST would refuse every real visitor.
+      "Referrer-Policy": referrer,
     },
   });
 }
@@ -295,9 +303,11 @@ function page(title: string, body: string): string {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(title)}</title>
+<link rel="stylesheet" href="/lab/tokens.css">
+<link rel="stylesheet" href="/lab/components.css">
 <link rel="stylesheet" href="/style.css">
 </head>
-<body>
+<body class="lab-page">
 <main class="page-body">
 <h1>${escapeHtml(title)}</h1>
 ${body}
@@ -381,7 +391,7 @@ export async function unpackRequestObject(
   if (jwt === null) return params;
   if (params.getAll("request").length > 1) return "The parameter request appears twice.";
   const parts = jwt.split(".");
-  if (parts.length !== 3) return "Bad request object.";
+  if (parts.length !== 3) return "The request object isn't a signed JWT.";
   const [h, p, sig] = parts as [string, string, string];
   let header: Record<string, unknown>;
   let claims: Record<string, unknown>;
@@ -395,12 +405,14 @@ export async function unpackRequestObject(
     );
     signature = b64urlDecode(sig);
   } catch {
-    return "Bad request object.";
+    return "The request object isn't valid base64url JSON.";
   }
   if (!header || typeof header !== "object" || header.alg !== "HS256") {
     return "The request object must be signed with HS256.";
   }
-  if (!claims || typeof claims !== "object" || Array.isArray(claims)) return "Bad request object.";
+  if (!claims || typeof claims !== "object" || Array.isArray(claims)) {
+    return "The request object's claims aren't a JSON object.";
+  }
   const key = await crypto.subtle.importKey(
     "raw",
     utf8.encode(config.clientSecret),
@@ -410,10 +422,12 @@ export async function unpackRequestObject(
   );
   const ok = await crypto.subtle.verify("HMAC", key, signature, utf8.encode(`${h}.${p}`));
   if (!ok) return "The request object's signature doesn't match.";
-  if (claims.iss !== undefined && claims.iss !== config.clientId) return "Bad request object.";
+  if (claims.iss !== undefined && claims.iss !== config.clientId) {
+    return "The request object's iss isn't this client.";
+  }
   if (claims.aud !== undefined) {
     const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
-    if (!aud.includes(config.issuer)) return "Bad request object.";
+    if (!aud.includes(config.issuer)) return "The request object's aud isn't this issuer.";
   }
   if (typeof claims.exp === "number" && claims.exp + 30 < now)
     return "The request object has expired.";
@@ -421,7 +435,9 @@ export async function unpackRequestObject(
   for (const name of CARRIED) {
     const inUrl = params.get(name);
     const inJwt = claims[name];
-    if (inJwt !== undefined && typeof inJwt !== "string") return "Bad request object.";
+    if (inJwt !== undefined && typeof inJwt !== "string") {
+      return `The request object's ${name} isn't a string.`;
+    }
     if (inUrl !== null && inJwt !== undefined && inUrl !== inJwt) {
       return `The parameter ${name} differs between the URL and the request object.`;
     }
@@ -443,7 +459,7 @@ function picker(
   const buttons = Object.entries(PERSONAS)
     .map(
       ([login, p]) =>
-        `<button type="submit" name="persona" value="${escapeHtml(login)}"${
+        `<button class="lab-btn" type="submit" name="persona" value="${escapeHtml(login)}"${
           req.loginHint === login ? " autofocus" : ""
         }>Continue as ${escapeHtml(p.name)}</button>`,
     )
@@ -451,7 +467,7 @@ function picker(
   const body = `<p class="lede">This is the Savory Air demo sign-in. Anyone can be Jamie or Casey:
 the sign-in step is simulated. Okta still runs the policy, the session and every token.</p>
 ${notice ? `<p class="note" role="alert">${escapeHtml(notice)}</p>` : ""}
-<form method="post" action="${DEMO_IDP_PATH}/authorize">
+<form class="card" method="post" action="${DEMO_IDP_PATH}/authorize">
 ${hidden}
 <div class="cf-turnstile" data-sitekey="${escapeHtml(config.turnstileSiteKey)}"></div>
 ${buttons}
@@ -462,6 +478,7 @@ ${buttons}
     200,
     page("Sign in to the Savory Air helpdesk demo", body),
     pickerCsp(config.redirectUri),
+    "same-origin",
   );
 }
 

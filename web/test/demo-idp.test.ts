@@ -199,6 +199,9 @@ test("demo_idp_authorize_shows_the_picker_with_turnstile", async () => {
   const csp = res.headers.get("Content-Security-Policy") ?? "";
   assert.match(csp, /form-action 'self' https:\/\/org\.example\.test;/);
   assert.match(csp, /frame-ancestors 'none'/);
+  // Under no-referrer, a browser's form POST sends `Origin: null` and the picker's own
+  // same-origin check would refuse every visitor (seen in a real browser).
+  assert.equal(res.headers.get("Referrer-Policy"), "same-origin");
 });
 
 test("demo_idp_authorize_escapes_what_it_carries", async () => {
