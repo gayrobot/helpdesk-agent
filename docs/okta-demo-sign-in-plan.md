@@ -8,8 +8,14 @@ Proposal for Skylar's sign-off, 2026-11-28. Nothing here is built or applied yet
 - **Anyone can run the demo** as those personas. Nobody is given a password, a factor or a key to do it.
 - The sign-in policy is **for the helpdesk app only**. A persona can't reach the Okta End-User Dashboard, the Admin Console, or any other app in the tenant.
 - The demos stay **non-destructive** (they already are: writes change only a session's copy of `directory.json`).
-- **The admin is always Skylar**, `hi@damiano.dev`. That covers both the Okta org administrator and the helpdesk's admin side (record edits, `directory-admins`). Skylar confirmed both readings on 2026-11-28.
+- **The Okta org administrator is always Skylar**, `hi@damiano.dev`, and no one else.
 - "Untrusted" means: no managed or registered device, no network zone, and no factor the visitor owns.
+
+**Edited by Skylar, 2026-11-28:**
+- **Morgan Hale is a real Okta user** and the helpdesk's admin side (`directory-admins`, record edits). Morgan has **no Okta admin role**.
+- **Morgan signs in with a password only**, under a sign-in policy that allows nothing else. Skylar sets the password and gives it to the people who need the admin side. This is a deliberate trade-off: a shared password is weaker, but it's realistic for a demo admin account.
+- **Jamie and Casey stay passwordless** and public, through the site's sign-in (below).
+- **Skylar's account is the Okta org administrator only**, not a helpdesk persona.
 
 ## The problem with a policy alone
 
@@ -38,14 +44,18 @@ Option 3 is still real identity integration. Okta runs the authorization server,
 | --- | --- | --- | --- |
 | Jamie Rivera (requester) | `jamie@example.test` | Demo IdP only, anyone | Helpdesk app only |
 | Casey Nguyen (`it-support`) | `casey.nguyen@example.test` | Demo IdP only, anyone | Helpdesk app only |
-| Skylar (Okta admin, helpdesk admin, `directory-admins`) | `hi@damiano.dev` | Okta's own sign-in with a phishing-resistant factor (passkey or Okta Verify with biometrics). Never the demo IdP. | Admin Console, Dashboard, helpdesk app |
-| Morgan Hale | `morgan.hale@example.test` | Nobody signs in (no password, not linkable) | Nothing. Stays in Okta for the lifecycle demo only. |
+| Morgan Hale (helpdesk admin, `directory-admins`) | `morgan.hale@example.test` | Password only, through Okta's own sign-in. Skylar shares the password with chosen people. Never the demo IdP. | Helpdesk app only |
+| Skylar (Okta org administrator) | `hi@damiano.dev` | Okta's own sign-in with a phishing-resistant factor (passkey or Okta Verify with biometrics). Never the demo IdP. | Admin Console, Dashboard. Not a helpdesk persona. |
 
-Morgan leaves `directory-admins` and `helpdesk-app-users` in Okta. Skylar joins `directory-admins` and `helpdesk-app-users`. Okta's admin roles stay on Skylar's account alone.
+Group membership stays as `okta-terraform` has it today: all three personas in `helpdesk-app-users`, Casey in `it-support`, Morgan in `directory-admins`. Okta's admin roles stay on Skylar's account alone; no persona has any.
 
 ### Okta objects (all in `okta-terraform`)
 
-New group **`helpdesk-demo-personas`** (Jamie, Casey). It holds every demo-only policy and is the only group the demo IdP can link to. Like `helpdesk-app-users`, it carries no authority and goes in no token.
+Two new groups. Like `helpdesk-app-users`, they carry no authority and go in no token:
+- **`helpdesk-demo-personas`** (Jamie, Casey): the passwordless policies, and the only group the demo IdP can link to.
+- **`helpdesk-shared-password`** (Morgan): the password-only policies for an account whose password several people hold.
+
+The policies below that close other apps, block factor enrollment and shorten sessions apply to **both** groups. The rest name the group they're for.
 
 1. **Demo identity provider** `Savory Air Demo IdP` (`okta_idp_oidc`), pointing at the Worker's `/demo-idp` endpoints:
    - account linking: automatic, **filtered to `helpdesk-demo-personas`** (`account_link_group_include`), matched on login. Auto-link filters are Early Access, so Skylar may need to turn the feature on first.
@@ -54,15 +64,20 @@ New group **`helpdesk-demo-personas`** (Jamie, Casey). It holds every demo-only 
 2. **IdP routing rule** (`okta_policy_rule_idp_discovery`) at priority 1: when the app is `Savory Air Helpdesk`, route to the demo IdP. The site also passes `idp=<demo IdP id>` on `/authorize`, which skips Okta's sign-in widget. **Routing only steers; it doesn't restrict.** Anyone can start the demo IdP flow against any app by passing `idp=`. "Helpdesk app only" therefore comes from items 3 and 4 and app assignment, not from this rule.
 3. **Helpdesk app sign-in policy** (`okta_app_signon_policy`, its own policy, not the shared default), in order:
    1. `helpdesk-demo-personas`: allow with "Any 1 factor type / IdP", no extra factor, re-authenticate every time.
-   2. `directory-admins`: allow with a phishing-resistant factor (Skylar). The IdP path can't satisfy it.
-   3. Catch-all: deny.
-4. **Every other app is closed to the group:**
-   - **Okta Dashboard and Admin Console:** a priority-1 rule (`okta_app_signon_policy_rule`, `access = "DENY"`, on the policy id from `data "okta_app_signon_policy"`) that denies `helpdesk-demo-personas`. These two built-in apps are the ones every user can reach. The Admin Console also enforces MFA, and the personas have none.
+   2. `helpdesk-shared-password` (Morgan): allow with **Password** only, no second factor, re-authenticate every time. Okta's own sign-in, never routed to the demo IdP.
+   3. Catch-all: deny. That includes Skylar's account, which isn't a helpdesk persona.
+4. **Every other app is closed to both groups:**
+   - **Okta Dashboard and Admin Console:** a priority-1 rule (`okta_app_signon_policy_rule`, `access = "DENY"`, on the policy id from `data "okta_app_signon_policy"`) that denies `helpdesk-demo-personas` and `helpdesk-shared-password`. These two built-in apps are the ones every user can reach. The Admin Console also enforces MFA, and the personas have none. Denying the Dashboard also keeps Morgan's password holders off the end-user settings page.
    - **Other apps:** the personas are assigned to the helpdesk sign-in app only, so Okta refuses any other app. The helpdesk agent's API Services app isn't a sign-in app.
    - **Apps added later:** the `okta-terraform` README gets a rule that any new app's sign-in policy starts with the same deny rule.
-5. **Global session policy** (`okta_policy_signon` and rule) for `helpdesk-demo-personas`: max lifetime 15 minutes, max idle 5 minutes, no persistent cookie. An "IdP only" session condition is Early Access through Okta Support and isn't counted on here.
-6. **Authenticator enrollment policy** (`okta_policy_mfa`, `is_oie = true`) for `helpdesk-demo-personas`: every authenticator **not allowed**, so a visitor can't enroll a factor and take the persona over. Okta usually keeps the password authenticator required unless the org is set up for password-optional sign-in; to confirm.
-7. **Password policy** (`okta_policy_password` and rule) for `helpdesk-demo-personas`: email, SMS, call and question recovery inactive; reset, unlock and change denied. No password is ever set.
+5. **Global session policy** (`okta_policy_signon` and rule) for both groups: max lifetime 15 minutes, max idle 5 minutes, no persistent cookie. For Morgan, the session is established by the password. An "IdP only" session condition is Early Access through Okta Support and isn't counted on here.
+6. **Authenticator enrollment policy** (`okta_policy_mfa`, `is_oie = true`):
+   - `helpdesk-demo-personas`: every authenticator **not allowed**, so a visitor can't enroll a factor and take the persona over. Okta usually keeps the password authenticator required unless the org is set up for password-optional sign-in; to confirm.
+   - `helpdesk-shared-password`: password required, every other authenticator not allowed. Otherwise the first person to sign in as Morgan could enroll their own phone and lock everyone else out.
+7. **Password policy** (`okta_policy_password` and rule):
+   - `helpdesk-demo-personas`: email, SMS, call and question recovery inactive; reset, unlock and change denied. No password is ever set.
+   - `helpdesk-shared-password`: the same recovery settings, with **change denied**, so a holder can't change Morgan's password and shut the others out. Only Skylar sets it, in the admin console. No expiry, so it doesn't lapse mid-demo.
+   - **Lockout:** a wrong-password lockout would let anyone who knows Morgan's login lock the admin side. The policy locks after 10 failures and **unlocks itself after 15 minutes**, so a lockout is an annoyance, not an outage.
 8. **Profile edits:** Okta has no per-group switch. The Dashboard deny (item 4) already removes the settings page, and changing a profile needs re-verification with authenticators the personas don't have. If that isn't enough, mark the profile attributes read-only for end users.
 
 **Creating the users without a password.** Okta's API can create an active user with a `FEDERATION` credential provider and no password. The Terraform `okta_user` resource (8.0.0) can't: it always sends a password block, and with none the user lands as `PROVISIONED` (awaiting an activation email that `example.test` can't receive). Two ways, to settle in a live test:
@@ -76,7 +91,9 @@ The risk with option 3 is the site vouching for someone it shouldn't. Each case 
 | Attempt | Stopped by |
 | --- | --- |
 | The demo IdP asserts `hi@damiano.dev` | The link filter (Skylar isn't in `helpdesk-demo-personas`), and Skylar's own rules require a factor the IdP path can't satisfy |
-| The demo IdP asserts Morgan, a lifecycle leaver, or any other user | The link filter |
+| The demo IdP asserts Morgan, a lifecycle leaver, or any other user | The link filter. Morgan isn't in `helpdesk-demo-personas`, so the admin side always needs the password. |
+| Morgan's password reaches someone it wasn't given to | They get the helpdesk admin side, which edits only that session's copy of the directory. They can't reach the Admin Console, the Dashboard or any other app, change the password, or enroll a factor. Skylar resets it in the admin console and gives the new one out again. |
+| Someone locks Morgan out with wrong passwords | Self-unlock after 15 minutes |
 | The demo IdP asserts a login that doesn't exist | Just-in-time provisioning is off, so the sign-in fails |
 | The demo IdP's signing key leaks | The worst case is signing in as Jamie or Casey, which anyone can do already. The key is rotated, not a breach. |
 | A visitor enrolls a factor or resets the persona | The enrollment and password policies for the group |
@@ -89,24 +106,25 @@ The risk with option 3 is the site vouching for someone it shouldn't. Each case 
 - **Demo IdP routes:** OIDC discovery, `/demo-idp/authorize` (persona picker plus Turnstile), `/demo-idp/token`, `/demo-idp/keys`. It signs ID tokens for the two public personas only, with an allowlist in code, not a lookup in `directory.json`.
 - **Its signing key** is a long-lived Worker secret, because Okta fetches the public key and every isolate must sign with the same one. Skylar generates it and sets it. That needs a new rule in `CLAUDE.md` beside the dev issuer's "key only in memory" rule.
 - **Okta sign-in for tier 3** (Authorization Code with PKCE, callback, session cookie), using the verifiers already built.
-- **The admin side** accepts only a token whose `sub` is `hi@damiano.dev` and whose user is in `directory-admins`. Skylar's email is never sent to the model: admin edits are a human route, not an agent tool. Audit entries name the admin by Okta `uid`.
-- **Page copy:** "Real Okta sign-in. The sign-in step is simulated: anyone can be Jamie. Okta still issues and checks every token."
+- **The admin side** accepts only a token from Okta's own password sign-in (not the demo IdP) whose `sub` is `morgan.hale@example.test`, a `directory-admins` member in `directory.json`. It offers **Sign in as Morgan (password)** and goes to Okta's hosted sign-in page; the site never sees or handles the password.
+- **Page copy:** "Real Okta sign-in. For Jamie and Casey the sign-in step is simulated: anyone can be them. Okta still issues and checks every token. The admin side needs Morgan's password, from Skylar."
+- **Morgan's password** is Skylar's alone to set, store (1Password) and share. It never goes in a repo, a log, a prompt, a ticket, a PR or this plan, and Claude Code never reads it.
 
 ## Decisions this changes (each needs Skylar's sign-off)
 
-1. **`docs/plan.md`, tier 3:** tier 3 is Skylar and invited reviewers behind Cloudflare Access. With this plan, the Okta sign-in for Jamie and Casey is public, and only the admin side stays Skylar's. The paragraph "Why Okta personas aren't open to the public" gets rewritten: the reason (no published passwords) is met by the demo IdP instead.
-2. **Who the admin is:** Morgan Hale stops being the helpdesk's `directory-admins` persona. Skylar's real account is the admin. It's the one real identity in the demo, and it stays out of model calls and public logs.
-3. **`okta-terraform`'s "Skylar sets synthetic users' passwords"** becomes "synthetic users never have a password."
+1. **`docs/plan.md`, tier 3:** tier 3 is Skylar and invited reviewers behind Cloudflare Access. With this plan, the Okta sign-in for Jamie and Casey is public. The admin side is gated by Morgan's password, given to people Skylar chooses. Open: whether Cloudflare Access still sits in front of the admin side, or the password is the only gate. The paragraph "Why Okta personas aren't open to the public" gets rewritten: Jamie and Casey need no published password, and Morgan's is shared, not published, under policies that stop a holder from changing it or locking others out.
+2. **The admin persona is unchanged:** Morgan Hale stays the helpdesk's `directory-admins` persona, with no Okta admin role. Skylar's account is the Okta org administrator and nothing else.
+3. **`okta-terraform`'s "Skylar sets synthetic users' passwords"** becomes: Jamie and Casey never have a password; Morgan's is set by Skylar in the admin console, and only Skylar changes it.
 4. **A long-lived signing secret** for the demo IdP (above).
-5. **Casey-filed resets:** a reset Casey files needs a *different* `it-support` person to approve. Only Casey is in Okta, so on the Okta path that approval falls to Skylar. Tier 2 (dev issuer, Casey and Theo) keeps showing the two-person case to the public.
+5. **Casey-filed resets:** a reset Casey files needs a *different* `it-support` person to approve. Only Casey is in Okta and Morgan isn't in `it-support`, so on the Okta path such a reset can't be approved, and the page shows that refusal. Tier 2 (dev issuer, Casey and Theo) keeps showing the two-person case. Adding Theo to Okta would use a seat; that's Skylar's decision.
 6. **The open dev-issuer decision** (`docs/identity-plan.md`): the dev issuer and Okta still share one Worker. This plan doesn't settle it, but the demo IdP is a third signer, so the same per-route scoping applies to it.
 
 Unchanged: Claude Code never signs in to Okta, never answers the write gate, never applies Terraform, and never runs the acceptance checks below. Every one of them is Skylar's.
 
 ## Changes to other repos (Skylar routes)
 
-- **`okta-terraform`:** the objects above, the group moves, and a `CLAUDE.md` update. Claude Code writes the config and runs `tofu plan`; Skylar applies.
-- **`identity-lifecycle-agent`:** none expected. Its Okta is a stand-in (`src/idp.ts`) and nothing there signs in as Morgan. The global session, enrollment and password policies above are scoped to `helpdesk-demo-personas`, so they don't touch Morgan or the leavers.
+- **`okta-terraform`:** the two groups, the IdP and the policies above, and a `CLAUDE.md` update. Claude Code writes the config and runs `tofu plan`; Skylar applies.
+- **`identity-lifecycle-agent`:** its Okta is a stand-in (`src/idp.ts`), and nothing there signs in as Morgan. But Morgan's account is shared with that demo, and now it has a password and the password-only policies. Check the lifecycle demo doesn't expect Morgan to reach other apps or the Dashboard. The leavers are in neither new group, so the policies don't touch them.
 
 ## Acceptance checks (Skylar runs, after the apply)
 
@@ -120,7 +138,13 @@ Unchanged: Claude Code never signs in to Okta, never answers the write gate, nev
 | Demo IdP asserts `morgan.hale@example.test` or an unknown login | Refused by Okta |
 | As a persona, try to enroll a factor or start account recovery | Refused |
 | Persona session after 15 minutes | Expired |
+| Sign in to the admin side as Morgan with the password | Allowed, password only, no second factor asked or offered |
+| As Morgan, open the Dashboard or the Admin Console | Denied |
+| As Morgan, try to change the password, enroll a factor or recover the account | Refused |
+| Ten wrong passwords for Morgan, then wait 15 minutes | Locked, then unlocked on its own |
+| Use Jamie's or Casey's token on the admin side | Refused by the site |
 | Skylar signs in to the Admin Console | Phishing-resistant factor required, never routed to the demo IdP |
+| Skylar's account on the helpdesk site | Denied by the helpdesk app's catch-all |
 | System Log | Shows each persona sign-in as IdP authentication from the visitor's IP |
 
 ## To confirm in the console
@@ -131,6 +155,7 @@ Checked against Okta's docs and the `okta/okta` 8.0.0 provider source on 2026-11
 - **Auto-link group filters** are Early Access: is the feature on, or can Skylar turn it on?
 - **Password authenticator:** can the enrollment policy for the group set it to not allowed, or does the org need password-optional sign-in turned on?
 - **Does a sign-in through the IdP prompt for authenticator enrollment** even when every authenticator is not allowed?
+- **Can a password policy deny change for one group** while Skylar can still set the password as an administrator? (The provider has `password_change = "DENY"`; check it doesn't block the admin reset.)
 - **The free plan's rate limits** for `/authorize` and IdP sign-ins: read them off the org's Rate Limit dashboard, and set the site's cap below them.
 - **Free plan limits on identity providers:** none are listed.
 - **The free plan deactivates the org after 90 days with no sign-ins.** Public demo sign-ins should keep it alive; worth knowing.
