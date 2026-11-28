@@ -1,0 +1,76 @@
+/* Lab shell — generated from tokens.json */
+
+:root, [data-theme="light"] {
+  --chrome-bg: #15171c;
+  --chrome-raise: #1f222a;
+  --chrome-line: #3a3f4a;
+  --chrome-text: #f2f3f5;
+  --chrome-text-muted: #c9ced6;
+  --chrome-text-faint: #9aa1ad;
+  --chrome-accent: #a9c1ff;
+  --on-chrome-accent: #15171c;
+  --step-dot: #6b7280;
+  --sim: #ffb020;
+  --on-sim: #1a1405;
+  --sim-soft: #fff1d6;
+  --sim-soft-ink: #6e4700;
+  --sim-soft-line: #f0c46a;
+  --real-soft: #ddf3ec;
+  --real-ink: #0a5a48;
+  --real-line: #8fd1bd;
+  --workspace: #e6e8ec;
+  --panel: #fbfbfc;
+  --window: #ffffff;
+  --window-bar: #f7f8fa;
+  --line: #cfd3da;
+  --line-soft: #e3e6eb;
+  --line-faint: #eef0f3;
+  --ink: #1b1f27;
+  --ink-2: #333944;
+  --muted: #5d6470;
+  --active: #2f55c8;
+  --active-hover: #1f3d99;
+  --on-active: #ffffff;
+  --done-soft: #dcf2e6;
+  --done-ink: #136b3c;
+  --row-pending: #fff8e8;
+  --row-done: #f4f9f6;
+  --agent-soft: #e8e8fb;
+  --agent-ink: #4d4dc4;
+  --agent-line: #c7c7f0;
+  --person-soft: #dcefe9;
+  --person-ink: #0f6e64;
+  --tile-identity: #1f2a44;
+  --tile-servicedesk: #4d4dc4;
+  --tile-chat: #0f6e64;
+  --tile-ads: #b5470b;
+  --tile-warehouse: #6b5a1e;
+  --chat-sidebar: #17302d;
+  --chat-sidebar-active: #2b5a54;
+  --chat-sidebar-text: #c4d9d5;
+  --chat-sidebar-faint: #8fb1ab;
+}
+
+:root {
+  --space-4: 4px;
+  --space-6: 6px;
+  --space-8: 8px;
+  --space-10: 10px;
+  --space-12: 12px;
+  --space-16: 16px;
+  --space-20: 20px;
+  --space-24: 24px;
+  --radius-tag: 4px;
+  --radius-control: 6px;
+  --radius-box: 8px;
+  --radius-window: 10px;
+  --radius-pill: 999px;
+  --narrator-width: 320px;
+  --control-size: 44px;
+  --tile-size: 22px;
+  --active-outline: 2px;
+  --font-shell: "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  --font-tool: Inter, system-ui, sans-serif;
+}
+

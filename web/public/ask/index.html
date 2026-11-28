@@ -4,34 +4,59 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Ask a runbook question: Helpdesk agent</title>
+  <link rel="stylesheet" href="/lab/tokens.css">
+  <link rel="stylesheet" href="/lab/components.css">
   <link rel="stylesheet" href="/style.css">
   <script src="/ask/ask.js" defer></script>
 </head>
-<body>
-  <div class="banner" role="note">Proof of concept. Savory Air is fictional. Don't enter real details: questions go to an AI model and aren't stored here.</div>
-  <header>
-    <p class="meta"><a href="/">← Helpdesk agent</a></p>
-    <h1>Ask a runbook question</h1>
-    <p class="lede">How-to questions for Savory Air employees, answered from the IT runbooks. This page can't look up or change accounts.</p>
+<body class="lab-page">
+  <header class="lab-bar">
+    <ol class="lab-bar__crumbs" aria-label="You are here">
+      <li><span class="lab-mark">LAB</span></li>
+      <li class="lab-bar__company">Savory Air</li>
+      <li>Helpdesk agent</li>
+    </ol>
+    <nav class="lab-bar__nav" aria-label="Lab">
+      <a href="/">Overview</a>
+      <a href="/ask/" aria-current="page">Ask a runbook question</a>
+      <a href="/demo/">Helpdesk demo</a>
+      <a class="lab-bar__credit" href="https://damiano.dev/" rel="noopener">Built by Skylar Damiano ↗</a>
+    </nav>
   </header>
-  <main>
-    <section class="card" aria-labelledby="ask-heading">
-      <h2 id="ask-heading">Your question</h2>
-      <label for="question" class="visually-hidden">Question</label>
-      <textarea id="question" rows="3" maxlength="600" placeholder="e.g. How do I set up the VPN on my laptop?"></textarea>
-      <p class="meta">Try: "How do I re-enroll Okta Verify on a new phone?", "What should I do if I get a phishing email?"</p>
-      <div id="turnstile" class="turnstile"></div>
-      <div class="row">
-        <button id="ask" type="button" disabled>Ask</button>
-        <span id="status" role="status"></span>
-      </div>
-    </section>
-    <section class="card" aria-labelledby="answer-heading" id="answer-card" hidden>
-      <h2 id="answer-heading">Answer</h2>
-      <div id="answer" class="reply"></div>
-      <p id="source" class="source" hidden></p>
-      <p id="searches" class="meta"></p>
-    </section>
+  <div class="lab-sim-banner" role="note" aria-label="Simulation notice">
+    <strong class="lab-sim-banner__label">SIMULATED COMPANY</strong>
+    <p>Savory Air and its runbooks are invented; the model that answers is real. This is a proof of concept. Don't enter real details: questions go to an AI model and aren't stored here.</p>
+  </div>
+  <main class="page">
+    <div class="page-head">
+      <h1>Ask a runbook question</h1>
+      <p class="lede">How-to questions for Savory Air employees, answered from the IT runbooks. This page can't look up or change accounts.</p>
+    </div>
+    <div class="page-body">
+      <section class="lab-window" aria-labelledby="ask-heading">
+        <div class="lab-window__bar">
+          <span class="lab-tile lab-tile--servicedesk" aria-hidden="true">SD</span>
+          <h2 class="lab-window__title" id="ask-heading">Service desk · Ask a question</h2>
+          <span class="lab-window__end"><span class="lab-tag lab-tag--sim">Simulated</span></span>
+        </div>
+        <div class="lab-window__body">
+          <label for="question">Your question</label>
+          <textarea id="question" rows="3" maxlength="600" placeholder="e.g. How do I set up the VPN on my laptop?"></textarea>
+          <p class="meta">Try: "How do I re-enroll Okta Verify on a new phone?", "What should I do if I get a phishing email?"</p>
+          <div id="turnstile" class="turnstile"></div>
+          <div class="row">
+            <button id="ask" type="button" disabled>Ask</button>
+            <span id="status" role="status"></span>
+          </div>
+          <div id="answer-card" hidden>
+            <h3 class="section-label" id="answer-heading">Answer</h3>
+            <div id="answer" class="reply"></div>
+            <p id="source" class="source" hidden></p>
+            <p id="searches" class="meta"></p>
+          </div>
+        </div>
+      </section>
+    </div>
   </main>
 </body>
 </html>

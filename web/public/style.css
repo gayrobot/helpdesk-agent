@@ -1,164 +1,221 @@
-:root {
-  --bg: #f6f7f9;
-  --card: #ffffff;
-  --text: #1c2027;
-  --muted: #5b6472;
-  --border: #d9dde3;
-  --accent: #2f5fd0;
-  --ok: #1f7a4d;
-  --warn: #a3470d;
-  --bad: #b42318;
-  --warn-bg: #fff4e5;
-  color-scheme: light dark;
-}
+/* The helpdesk site's own layer on the Lab shell design system (docs/lab-shell/).
+   Every page loads /lab/tokens.css, then /lab/components.css, then this file.
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #14161a;
-    --card: #1d2026;
-    --text: #e6e8ec;
-    --muted: #9aa3b0;
-    --border: #343944;
-    --accent: #7ea2ff;
-    --ok: #5cc98e;
-    --warn: #f3a35c;
-    --bad: #ff8a80;
-    --warn-bg: #2e2416;
-  }
+   Two kinds of surface:
+   - .lab-window  one of Savory Air's tools (tile, title, SIMULATED tag; Inter).
+   - .card        the lab's own voice: explanation and evidence (IBM Plex).
+
+   Colours, families, spacing and radii come from the tokens. The one exception is
+   --hd-refused below: Lab shell has no colour for "refused" yet, and refusals are the
+   point of this demo. It is a proposed token, kept here until the system has one. */
+
+:root {
+  --hd-refused: #b42318;
+  color-scheme: light;
 }
 
 * { box-sizing: border-box; }
+html { height: 100%; }
+body { margin: 0; min-height: 100%; }
 
-body {
-  margin: 0;
-  background: var(--bg);
-  color: var(--text);
-  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+/* .lab-window and friends set `display`, which would beat the hidden attribute. */
+[hidden] { display: none !important; }
+
+/* ---------- Page ---------- */
+.page { flex: 1 1 auto; }
+.page-head {
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  padding: var(--space-20) max(var(--space-20), calc((100% - 960px) / 2));
 }
+.page-body, .page-foot {
+  width: 100%;
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: var(--space-20);
+}
+.page-foot { padding-top: 0; }
+.page--wide .page-head { padding-inline: max(var(--space-20), calc((100% - 1280px) / 2)); }
+.page--wide .page-body { max-width: 1320px; }
 
-header, main { max-width: 960px; margin: 0 auto; padding: 0 16px; }
-header { padding-top: 24px; }
-h1 { font-size: 1.5rem; margin: 0 0 4px; }
-h2 { font-size: 1.05rem; margin: 0 0 12px; display: flex; gap: 8px; align-items: center; }
-.note, .meta { color: var(--muted); margin: 0 0 16px; font-size: 0.9rem; }
+h1 { font-size: 22px; line-height: 1.25; font-weight: 600; margin: 0; }
+.lede { color: var(--ink-2); max-width: 46rem; margin: var(--space-8) 0 0; }
+.note, .meta { color: var(--muted); font-size: 13px; margin: var(--space-8) 0 0; }
+.page-head .note { color: var(--ink-2); max-width: 60rem; }
+.page-head .back { margin: 0 0 var(--space-8); }
 
+.lab-page .lab-bar__nav a[aria-current="page"] { color: var(--chrome-text); }
+
+/* ---------- Card: the lab's own surface ---------- */
 .card {
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 16px;
-  margin-bottom: 16px;
+  background: var(--window);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-window);
+  padding: var(--space-16);
+  margin: 0 0 var(--space-16);
 }
+.card > h2, .side-title, .section-label {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 0 0 var(--space-10);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  align-items: center;
+}
+.side-title { color: var(--ink-2); }
+.card > :last-child { margin-bottom: 0; }
+.card ul { padding-left: 1.2rem; margin: 0; }
+.card li { margin: var(--space-4) 0; }
 
-label { display: block; font-weight: 600; margin: 8px 0 4px; }
+/* ---------- Overview ---------- */
+.tiers { display: grid; gap: var(--space-12); grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
+.tier {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding: var(--space-12);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-box);
+  background: var(--window-bar);
+  text-decoration: none;
+}
+.lab-page a.tier { color: var(--ink); }
+.lab-page a.tier:hover, .lab-page a.tier:focus-visible { color: var(--ink); border-color: var(--active); }
+.tier strong { font-weight: 600; }
+.tier span { color: var(--muted); font-size: 13px; }
+.tier.disabled { background: var(--window); border-style: dashed; }
+.real { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-6) var(--space-16); margin: 0; }
+.real dt { font-weight: 600; }
+.real dd { margin: 0; }
+
+/* ---------- Forms ---------- */
+label { display: block; font-weight: 500; margin: var(--space-10) 0 var(--space-4); }
+label:first-child, legend + * label { margin-top: 0; }
 select, textarea {
   width: 100%;
   font: inherit;
-  color: inherit;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 8px;
+  color: var(--ink);
+  background: var(--window);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  padding: var(--space-8);
 }
 textarea { resize: vertical; }
+::placeholder { color: var(--muted); opacity: 1; }
+.row { display: flex; gap: var(--space-12); align-items: center; margin-top: var(--space-12); flex-wrap: wrap; }
+[role="status"] { color: var(--ink-2); }
 
-.row { display: flex; gap: 12px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
-
-button {
+/* Page actions (Start, Send, Ask). Buttons inside Lab shell components keep their own look. */
+button:not([class*="lab-"]) {
+  min-height: 32px;
   font: inherit;
-  font-weight: 600;
-  border: 1px solid var(--accent);
-  background: var(--accent);
-  color: #fff;
-  border-radius: 6px;
-  padding: 8px 16px;
+  font-weight: 500;
+  border: 1px solid var(--active);
+  background: var(--active);
+  color: var(--on-active);
+  border-radius: var(--radius-control);
+  padding: 0 var(--space-16);
   cursor: pointer;
 }
-button:disabled { opacity: 0.5; cursor: not-allowed; }
-button.approve { background: var(--ok); border-color: var(--ok); }
-button.deny { background: transparent; color: var(--bad); border-color: var(--bad); }
+button:not([class*="lab-"]):hover { background: var(--active-hover); border-color: var(--active-hover); }
+button.secondary:not([class*="lab-"]) { background: var(--window); color: var(--ink); border-color: var(--line); }
+button.secondary:not([class*="lab-"]):hover { background: var(--window-bar); border-color: var(--line); }
+button:disabled, button:disabled:hover { opacity: 0.5; cursor: not-allowed; }
 
-.approval { border: 2px solid var(--warn); background: var(--warn-bg); }
-.approval dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; }
-.approval dt { font-weight: 600; }
-.approval dd { margin: 0; overflow-wrap: anywhere; }
-.match { color: var(--ok); font-weight: 600; }
-.mismatch { color: var(--bad); font-weight: 700; }
+/* Lab shell draws its buttons for replays, where they are disabled. Live ones need these. */
+.lab-btn:not(:disabled) { cursor: pointer; }
+.lab-btn:not(:disabled):hover { border-color: var(--ink-2); }
+.lab-btn--approve:not(:disabled):hover { border-color: var(--done-ink); }
+.lab-btn--refuse { color: var(--hd-refused); }
 
-pre { margin: 0; font: 0.85rem/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
-
-.reply { white-space: pre-wrap; overflow-wrap: anywhere; }
-.source { margin: 12px 0 0; font-weight: 600; color: var(--accent); }
-
-.badge { font-size: 0.8rem; font-weight: 600; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); }
-.badge:empty { display: none; }
-.badge[data-status="answered"] { color: var(--ok); border-color: var(--ok); }
-.badge[data-status="escalated"] { color: var(--warn); border-color: var(--warn); }
-.badge[data-status="server_error"], .badge[data-status="api_error"], .badge[data-status="turn_limit"] { color: var(--bad); border-color: var(--bad); }
-
-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; table-layout: fixed; }
-.c-num { width: 2.25rem; }
-.c-tool { width: 9rem; }
-.c-decision { width: 11rem; }
-.c-reason { width: 13rem; }
-tr.result-row td { border-top: none; padding-top: 0; }
-details summary { cursor: pointer; color: var(--muted); font-size: 0.85rem; }
-pre.result { margin-top: 8px; padding: 8px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; max-height: 24rem; overflow: auto; }
-.hash { margin: 6px 0 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.75rem; overflow-wrap: anywhere; }
-.altered { margin: 4px 0 0; color: var(--warn); }
-th, td { text-align: left; vertical-align: top; padding: 6px 8px; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
-th { color: var(--muted); font-weight: 600; border-top: none; }
-tr[data-decision="denied_by_policy"] td, tr[data-decision="denied_by_human"] td { color: var(--bad); }
-tr[data-decision="approved"] td { color: var(--ok); }
-
-@media (max-width: 640px) {
-  thead { display: none; }
-  table, tbody, tr, td { display: block; width: 100%; }
-  tr { border-top: 1px solid var(--border); padding: 6px 0; }
-  td { border: none; padding: 2px 0; }
-  tr.result-row td:first-child { display: none; }
-}
-
-/* Public site (Phase 9) */
-.banner { background: var(--warn-bg); color: var(--text); border-bottom: 1px solid var(--warn); padding: 8px 16px; font-size: 0.9rem; text-align: center; }
-.lede { font-size: 1.05rem; color: var(--muted); max-width: 46rem; margin: 0 0 16px; }
-.tiers { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
-.tier { display: flex; flex-direction: column; gap: 6px; padding: 14px; border: 1px solid var(--border); border-radius: 8px; color: inherit; text-decoration: none; background: var(--bg); }
-a.tier:hover, a.tier:focus-visible { border-color: var(--accent); }
-.tier span { color: var(--muted); font-size: 0.9rem; }
-.tier.disabled { opacity: 0.6; }
-.real { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
-.real dt { font-weight: 600; }
-.real dd { margin: 0; }
-ul { padding-left: 1.2rem; margin: 0; }
-li { margin: 4px 0; }
-footer { max-width: 960px; margin: 0 auto; padding: 0 16px 24px; }
-.turnstile { margin-top: 12px; min-height: 65px; }
+.turnstile { margin-top: var(--space-12); min-height: 65px; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-a { color: var(--accent); }
 
-/* Tier 2: the split-screen demo */
-.demo-page header, .demo-page main { max-width: 1280px; }
-.sim { color: var(--warn); border-color: var(--warn); }
-.sim-note { color: var(--muted); font-size: 0.85rem; }
-.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 16px; align-items: start; }
-.side-title { font-size: 1.15rem; margin: 0 0 12px; }
-.side-toggle { display: none; gap: 8px; margin-bottom: 12px; }
-.side-toggle button { flex: 1; background: transparent; color: var(--text); border-color: var(--border); }
-.side-toggle button[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
-.personas { border: none; padding: 0; margin: 0; }
-.personas legend { font-weight: 600; padding: 0; margin-bottom: 4px; }
-.persona { display: inline-flex; gap: 4px; align-items: center; font-weight: 400; margin-right: 16px; }
-.refusals { color: var(--bad); font-weight: 600; margin: 8px 0 0; }
-.refusals:empty { display: none; }
-.audit { font-size: 0.8rem; padding-left: 1.4rem; max-height: 22rem; overflow: auto; margin: 0 0 8px; }
-.audit li { overflow-wrap: anywhere; }
-button.secondary { background: transparent; color: var(--accent); border-color: var(--border); }
-@media (max-width: 800px) {
+/* ---------- Text the server sends ---------- */
+pre { margin: 0; font: 12px/1.5 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.reply { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: var(--space-8); }
+.reply:empty { display: none; }
+.source { margin: var(--space-10) 0 0; font-weight: 500; color: var(--ink-2); }
+
+/* Run status, set by the page scripts through data-status. Words carry the state. */
+.badge {
+  font-family: var(--font-tool);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  padding: 1px var(--space-10);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+  background: var(--window-bar);
+  white-space: nowrap;
+}
+.badge:empty { display: none; }
+.badge[data-status="answered"] { color: var(--done-ink); background: var(--done-soft); border-color: var(--done-soft); }
+.badge[data-status="server_error"], .badge[data-status="api_error"], .badge[data-status="turn_limit"] { color: var(--hd-refused); border-color: var(--hd-refused); background: var(--window); }
+/* Older markup: a "simulated sign-in" badge. New markup uses .lab-tag--sim. */
+.badge.sim, .sim { color: var(--sim-soft-ink); background: var(--sim-soft); border-color: var(--sim-soft-line); }
+.sim-note { color: var(--muted); font-size: 12px; }
+
+/* ---------- Demo: two screens side by side ---------- */
+.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: var(--space-16); align-items: start; margin-bottom: var(--space-16); }
+.side { display: flex; flex-direction: column; gap: var(--space-16); min-width: 0; }
+.side-title { margin: 0; }
+.side .card { margin: 0; }
+.side-toggle { display: none; gap: var(--space-6); margin-bottom: var(--space-12); }
+.side-toggle button:not([class*="lab-"]) { flex: 1; min-height: 36px; background: var(--window); color: var(--ink); border-color: var(--line); border-radius: var(--radius-box); }
+.side-toggle button[aria-selected="true"]:not([class*="lab-"]) { background: var(--chrome-bg); border-color: var(--chrome-bg); color: var(--chrome-text); }
+@media (max-width: 52rem) {
   .split { grid-template-columns: minmax(0, 1fr); }
   .side-toggle { display: flex; }
   .side[data-active="false"] { display: none; }
 }
-.side table { table-layout: auto; }
-.side col { width: auto; }
-.side th:nth-child(3), .side td:nth-child(3) { min-width: 9rem; }
+
+.lab-window__body > .section-label { margin-top: var(--space-16); padding-top: var(--space-12); border-top: 1px solid var(--line-soft); }
+.lab-window__body .meta { font-size: 12px; }
+.signed-in { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
+.personas { border: none; padding: 0; margin: 0; min-width: 0; }
+.personas legend { font-weight: 500; padding: 0; margin-bottom: var(--space-4); }
+.persona { display: inline-flex; gap: var(--space-4); align-items: center; font-weight: 400; margin: 0 var(--space-16) 0 0; }
+
+/* The approval the helpdesk has to answer. */
+.lab-fields dd { overflow-wrap: anywhere; }
+.match { color: var(--done-ink); font-weight: 600; margin-top: var(--space-8) !important; }
+.mismatch { color: var(--hd-refused); font-weight: 600; margin-top: var(--space-8) !important; }
+.refusals { color: var(--hd-refused); font-weight: 500; margin: var(--space-8) 0 0; padding-left: 1.2rem; }
+.refusals:empty { display: none; }
+
+/* ---------- Evidence: tool calls and the audit trail ---------- */
+.card .lab-table { font-size: 13px; table-layout: fixed; min-width: 34rem; }
+.lab-table .c-num { width: 2.25rem; }
+.lab-table .c-tool { width: 8rem; }
+.lab-table .c-args { width: 32%; }
+.lab-table .c-decision { width: 9.5rem; }
+.lab-table td { overflow-wrap: anywhere; }
+.lab-table tr.call td { border-bottom: 0; padding-bottom: var(--space-4); }
+.lab-table tr.call td:nth-child(2) { font-family: var(--font-mono); font-size: 12px; }
+.lab-table tr.result-row td { padding-top: 0; }
+.lab-table tr.call[data-decision="approved"] td:nth-child(4) { color: var(--done-ink); font-weight: 500; }
+.lab-table tr.call[data-decision="denied_by_policy"] td:nth-child(n + 4),
+.lab-table tr.call[data-decision="denied_by_human"] td:nth-child(n + 4) { color: var(--hd-refused); font-weight: 500; }
+details summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+pre.result { margin-top: var(--space-8); padding: var(--space-8); background: var(--window-bar); border: 1px solid var(--line-soft); border-radius: var(--radius-control); max-height: 24rem; overflow: auto; }
+.hash { font-family: var(--font-mono); font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+p.hash { margin: var(--space-6) 0 0; }
+.altered { margin: var(--space-4) 0 0; color: var(--ink-2); }
+.audit { font-family: var(--font-mono); font-size: 12px; padding-left: 1.6rem; max-height: 22rem; overflow: auto; margin: 0 0 var(--space-10); }
+.audit li { overflow-wrap: anywhere; margin: var(--space-4) 0; }
+
+/* ---------- Older page skeleton ----------
+   A page written before this stylesheet (a banner div, then header, main, footer straight
+   under body, no .lab-page) still gets the desk, the type and a centred column. */
+body:not(.lab-page) { background: var(--workspace); color: var(--ink); font-family: var(--font-shell); font-size: 14px; line-height: 1.5; }
+body:not(.lab-page) > header, body:not(.lab-page) > main, body:not(.lab-page) > footer { max-width: 1000px; margin: 0 auto; padding: var(--space-20) var(--space-20) 0; }
+body:not(.lab-page) a { color: var(--active); }
+.banner { background: var(--sim); color: var(--on-sim); padding: var(--space-8) var(--space-20); }

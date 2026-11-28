@@ -7,6 +7,7 @@ import { sessionObjectClass } from "../../src/worker/session-object.ts";
 import { loopingClient, testTurnstile } from "./client.ts";
 
 export { Budget } from "../../src/worker/budget-object.ts";
+export { DemoIdp } from "../../src/worker/demo-idp-object.ts";
 
 export const HelpdeskSession = sessionObjectClass(loopingClient, {
   minReviewMs: 200,

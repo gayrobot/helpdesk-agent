@@ -19,7 +19,9 @@ import { JAMIE, makeGate, OPERATOR, RecordingApprover, TEST_ISSUER } from "./hel
 
 const THEO = OPERATOR;
 const SAM = "sam.whitfield@example.test"; // Theo's manager
-const MORGAN = "morgan.hale@example.test"; // Jamie's manager
+const MORGAN = "morgan.hale@example.test"; // Jamie's and Casey's manager, it-support and directory-admins
+const CASEY = "casey.nguyen@example.test";
+const PRIYA = "priya.nair@example.test"; // not in it-support
 const JWT = /eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/;
 
 // ---------------------------------------------------------------- who may approve
@@ -29,15 +31,26 @@ test("ts_i4_approver_rules", () => {
   assert.equal(mayApprove(d, THEO, JAMIE, JAMIE), null);
   assert.match(mayApprove(d, THEO, THEO, THEO) ?? "", /own request/);
   assert.match(mayApprove(d, THEO, SAM, THEO) ?? "", /own account/);
-  assert.match(mayApprove(d, MORGAN, JAMIE, JAMIE) ?? "", /not an active member/);
+  assert.match(mayApprove(d, PRIYA, JAMIE, JAMIE) ?? "", /not an active member/);
   assert.match(mayApprove(d, "riley.okafor@example.test", JAMIE, JAMIE) ?? "", /not an active/);
 });
 
 const refusedBeforePrompt = [
   ["approver is the requester (self-approval)", THEO, THEO, THEO, /own request/],
   ["approver is the target", SAM, THEO, THEO, /own account/],
-  ["approver is not in it-support", JAMIE, JAMIE, MORGAN, /not an active member/],
+  ["approver is not in it-support", JAMIE, JAMIE, PRIYA, /not an active member/],
 ] as const;
+
+// The Okta demo sign-in plan (2026-11-28): Morgan joins it-support so Morgan can approve,
+// with no change to the rule.
+test("ts_i4_morgan_approves_through_it_support_membership", () => {
+  const d = Directory.load();
+  assert.equal(mayApprove(d, MORGAN, JAMIE, JAMIE), null, "Jamie's request");
+  assert.equal(mayApprove(d, MORGAN, CASEY, JAMIE), null, "Casey's reset");
+  assert.equal(mayApprove(d, CASEY, MORGAN, JAMIE), null, "Casey approves Morgan's request");
+  assert.match(mayApprove(d, MORGAN, MORGAN, JAMIE) ?? "", /own request/);
+  assert.match(mayApprove(d, MORGAN, CASEY, MORGAN) ?? "", /own account/);
+});
 
 for (const [name, requester, target, operator, why] of refusedBeforePrompt) {
   test(`ts_i4_refused_before_the_prompt[${name}]`, async () => {
