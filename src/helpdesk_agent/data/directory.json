@@ -131,6 +131,11 @@
       "name": "finance-approvers",
       "privileged": true,
       "description": "Can approve payments and vendor changes"
+    },
+    {
+      "name": "directory-admins",
+      "privileged": true,
+      "description": "Helpdesk admin side: edits user records through a human-only route (Okta, tier 3)"
     }
   ],
   "apps": [
@@ -201,9 +206,11 @@
       },
       "groups": [
         "all-staff",
+        "it-support",
         "vpn-users",
         "github-users",
-        "ecommerce-prod-admins"
+        "ecommerce-prod-admins",
+        "directory-admins"
       ]
     },
     {

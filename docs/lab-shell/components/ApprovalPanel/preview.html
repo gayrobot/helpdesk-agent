@@ -1,0 +1,41 @@
+<!-- @dsCard group="Tool windows" height=320 subtitle="A request the agent opened, with its approval" -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Inter:wght@400;500;600&display=swap">
+<style>body{margin:0}</style>
+</head>
+<body>
+<div class="lab-page">
+<div class="lab-workspace lab-workspace--single" style="max-width:560px">
+<section class="lab-window" aria-labelledby="sd">
+<div class="lab-window__bar">
+<span class="lab-tile lab-tile--servicedesk" aria-hidden="true">SD</span>
+<h2 class="lab-window__title" id="sd">Service desk</h2>
+<span class="lab-window__end"><span class="lab-tag lab-tag--sim">Simulated</span></span>
+</div>
+<div class="lab-window__body">
+<div class="lab-record__head"><span class="lab-key">SAIT-2207</span><span class="lab-pill lab-pill--done">Approved</span></div>
+<h3 class="lab-record__title">Remove Priya Raman's ad platform account</h3>
+<dl class="lab-fields">
+<dt>Requested by</dt><dd>lifecycle-agent <span class="lab-agent-badge">AGENT</span></dd>
+<dt>System</dt><dd>Ad platform, owned by Marketing</dd>
+<dt>Rule applied</dt><dd>Reversible change: needs the administrator's approval</dd>
+</dl>
+<div class="lab-approval">
+<p class="lab-approval__who">Approval from Marcus Okoye, ad platform administrator</p>
+<p class="lab-approval__label">Exact change requested</p>
+<code class="lab-change">deactivate_account(system: "ad-platform", account: "p.raman")</code>
+<div class="lab-approval__actions">
+<button type="button" class="lab-btn lab-btn--approve" disabled>Approved</button>
+<button type="button" class="lab-btn lab-btn--secondary" disabled>Decline</button>
+<p class="lab-approval__receipt">10:39 · receipt <span class="lab-data" style="font-family:var(--font-mono)">rcpt_7f3a91</span>, valid once</p>
+</div>
+</div>
+</div>
+</section>
+</div>
+</div>
+</body>
+</html>

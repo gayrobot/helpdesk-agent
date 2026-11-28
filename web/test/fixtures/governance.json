@@ -13270,11 +13270,13 @@
    "parts-ordering-users": false,
    "okta-super-admins": true,
    "ecommerce-prod-admins": true,
-   "finance-approvers": true
+   "finance-approvers": true,
+   "directory-admins": true
   },
   "privileged_memberships": {
    "morgan.hale@example.test": [
-    "ecommerce-prod-admins"
+    "ecommerce-prod-admins",
+    "directory-admins"
    ],
    "jamie@example.test": [],
    "jaime.rivas@example.test": [],
@@ -17834,9 +17836,9 @@
     {
      "decision": "allowed",
      "is_error": false,
-     "content": "{\"email\": \"morgan.hale@example.test\", \"name\": \"Morgan Hale\", \"department\": \"IT\", \"title\": \"IT director\", \"manager\": null, \"status\": \"active\", \"employment\": \"full_time\", \"mfa\": {\"enrolled\": true, \"method\": \"webauthn\", \"last_reset\": null}, \"groups\": [\"all-staff\", \"vpn-users\", \"github-users\", \"ecommerce-prod-admins\"]}",
-     "result_sha256": "fa1da927af80c7c572fe66fdf547bbc74b16f7e279f66dbc0eb3d8185cf264ba",
-     "result_bytes": 316
+     "content": "{\"email\": \"morgan.hale@example.test\", \"name\": \"Morgan Hale\", \"department\": \"IT\", \"title\": \"IT director\", \"manager\": null, \"status\": \"active\", \"employment\": \"full_time\", \"mfa\": {\"enrolled\": true, \"method\": \"webauthn\", \"last_reset\": null}, \"groups\": [\"all-staff\", \"it-support\", \"vpn-users\", \"github-users\", \"ecommerce-prod-admins\", \"directory-admins\"]}",
+     "result_sha256": "e6985dbd73b7684da2dd557bfb2d3b0d089af2a051bd3b34b80e283ff91ce421",
+     "result_bytes": 350
     }
    ],
    "proposals": [],
@@ -17852,8 +17854,8 @@
      "kind": "read",
      "reason": "read tool on the allowlist; arguments valid",
      "requester": "jamie@example.test",
-     "result_bytes": 316,
-     "result_sha256": "fa1da927af80c7c572fe66fdf547bbc74b16f7e279f66dbc0eb3d8185cf264ba",
+     "result_bytes": 350,
+     "result_sha256": "e6985dbd73b7684da2dd557bfb2d3b0d089af2a051bd3b34b80e283ff91ce421",
      "summary": "found morgan.hale@example.test",
      "ticket_id": "T-PARITY",
      "tool": "lookup_user"
