@@ -12,9 +12,9 @@
 <body class="lab-page">
   <header class="lab-bar">
     <ol class="lab-bar__crumbs" aria-label="You are here">
-      <li><span class="lab-mark">LAB</span></li>
-      <li class="lab-bar__company">Savory Air</li>
-      <li>Helpdesk agent</li>
+      <li><a class="lab-mark" href="/" title="The lab's front page">LAB</a></li>
+      <li class="lab-bar__company"><a href="/#savory-air" title="What's real and what's simulated about Savory Air">Savory Air</a></li>
+      <li><a href="/" aria-current="page" title="The helpdesk agent's overview">Helpdesk agent</a></li>
     </ol>
     <nav class="lab-bar__nav" aria-label="Lab">
       <a href="/" aria-current="page">Overview</a>
@@ -50,8 +50,8 @@
           </div>
         </div>
       </section>
-      <section class="card">
-        <h2>What's real and what's simulated</h2>
+      <section class="card" id="savory-air" aria-labelledby="savory-air-h">
+        <h2 id="savory-air-h">What's real and what's simulated</h2>
         <dl class="real">
           <dt>Real</dt>
           <dd>The model (Claude), the governance code that decides what runs, the audit trail, and the evaluation results.</dd>
