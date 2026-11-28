@@ -219,3 +219,9 @@ body:not(.lab-page) { background: var(--workspace); color: var(--ink); font-fami
 body:not(.lab-page) > header, body:not(.lab-page) > main, body:not(.lab-page) > footer { max-width: 1000px; margin: 0 auto; padding: var(--space-20) var(--space-20) 0; }
 body:not(.lab-page) a { color: var(--active); }
 .banner { background: var(--sim); color: var(--on-sim); padding: var(--space-8) var(--space-20); }
+
+/* Breadcrumbs are links: plain until hovered, like the rest of the bar. */
+.lab-page .lab-bar__crumbs a { color: inherit; text-decoration: none; text-underline-offset: 3px; }
+.lab-page .lab-bar__crumbs a:hover { color: var(--chrome-text); text-decoration: underline; }
+.lab-page .lab-bar__crumbs a.lab-mark:hover { text-decoration: none; border-color: var(--chrome-text-muted); }
+.lab-page .lab-bar__crumbs a[aria-current="page"] { color: var(--chrome-text); }
