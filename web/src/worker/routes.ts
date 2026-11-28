@@ -3,6 +3,8 @@
  * reaches here.
  *
  * Public (tier 1): GET /api/config, GET /api/health, POST /api/ask.
+ * The demo IdP (Okta's external identity provider for Jamie and Casey): /demo-idp/*,
+ * src/demo-idp.ts. Off unless its client secret and signing key are set.
  * Tier 2 (the split-screen demo): POST /api/sessions, and the session API in
  * `TIER2_ROUTES` forwarded to each session's Durable Object. Public only while
  * `TIER2_PUBLIC` is true; any other /api/ path is 404 on the public hostname.
@@ -14,17 +16,31 @@ import { visitorKey } from "../budget.ts";
 import { bundledAclRetriever, bundledChunks } from "../bundled.ts";
 import type { MessagesClient } from "../client.ts";
 import { handleNewSession } from "../demo.ts";
+import {
+  type CodeRecord,
+  DEMO_IDP_PATH,
+  handleDemoIdp,
+  loadSigningKey,
+  type SigningKey,
+} from "../demo-idp.ts";
 import { Directory } from "../directory.ts";
 import { DevIssuer } from "../identity.ts";
 import { BadRequest } from "../session.ts";
 import { verifyTurnstile } from "../turnstile.ts";
 import { BUDGET_NAME } from "./budget-object.ts";
+import { DEMO_IDP_NAME } from "./demo-idp-object.ts";
 
 export interface BudgetRpc {
   reserveAsk(visitor: string, worstUsd: number): Promise<Reservation>;
   reserveTicket(visitor: string, worstUsd: number): Promise<Reservation>;
   settle(id: string, actualUsd: number): Promise<void>;
   allowSession(visitor: string): Promise<boolean>;
+}
+
+export interface DemoIdpRpc {
+  issueCode(codeHash: string, record: CodeRecord, now: number): Promise<void>;
+  takeCode(codeHash: string, now: number): Promise<CodeRecord | null>;
+  allowSignIn(visitor: string, now: number): Promise<boolean>;
 }
 
 export interface Env {
@@ -40,6 +56,14 @@ export interface Env {
   MODEL_CALLS?: string;
   TURNSTILE_SECRET?: string;
   VISITOR_SALT?: string;
+  /** The demo IdP (src/demo-idp.ts). Off (503) unless all four are set. The client id and
+   * Okta's callback are vars; the client secret and the signing key are Worker secrets
+   * that Skylar sets (CLAUDE.md). */
+  DEMO_IDP?: DurableObjectNamespace<DemoIdpRpc & Rpc.DurableObjectBranded>;
+  DEMO_IDP_CLIENT_ID?: string;
+  DEMO_IDP_REDIRECT_URI?: string;
+  DEMO_IDP_CLIENT_SECRET?: string;
+  DEMO_IDP_SIGNING_KEY?: string;
 }
 
 /**
@@ -98,6 +122,63 @@ export async function safeRoute(
 }
 
 let issuer: DevIssuer | null = null;
+/** The demo IdP's key, imported once per isolate (and again only if the secret changes). */
+let signing: { secret: string; key: Promise<SigningKey> } | null = null;
+
+async function demoIdp(
+  request: Request,
+  env: Env,
+  checkTurnstile: (token: unknown, remoteip: string) => Promise<boolean>,
+): Promise<Response> {
+  const unavailable = () =>
+    json(503, { error: "The demo sign-in is switched off right now. Please try again later." });
+  const local = isLocal(request);
+  const url = new URL(request.url);
+  const {
+    DEMO_IDP: ns,
+    DEMO_IDP_CLIENT_ID: clientId,
+    DEMO_IDP_REDIRECT_URI: redirectUri,
+    DEMO_IDP_CLIENT_SECRET: clientSecret,
+    DEMO_IDP_SIGNING_KEY: keySecret,
+  } = env;
+  if (!ns || !clientId || !redirectUri || !clientSecret || !keySecret) return unavailable();
+  if (!local && !env.SITE_HOSTNAME) return unavailable();
+  if (!env.VISITOR_SALT && !local) return unavailable();
+  const siteKey = local ? TEST_SITEKEY : env.TURNSTILE_SITEKEY;
+  if (!siteKey) return unavailable();
+  // CF-Connecting-IP is set by Cloudflare; X-Forwarded-For can be forged, so it's never used.
+  const ip = request.headers.get("CF-Connecting-IP") ?? (local ? "127.0.0.1" : "");
+  if (!ip) return json(403, { error: "Request not from this page." });
+  if (signing?.secret !== keySecret)
+    signing = { secret: keySecret, key: loadSigningKey(keySecret) };
+  let signingKey: SigningKey;
+  try {
+    signingKey = await signing.key;
+  } catch {
+    signing = null;
+    return unavailable();
+  }
+  const state = ns.get(ns.idFromName(DEMO_IDP_NAME));
+  const now = () => Math.floor(Date.now() / 1000);
+  const visitor = await visitorKey(ip, env.VISITOR_SALT ?? "local");
+  return handleDemoIdp(request, {
+    config: {
+      issuer: local
+        ? `${url.origin}${DEMO_IDP_PATH}`
+        : `https://${env.SITE_HOSTNAME}${DEMO_IDP_PATH}`,
+      clientId,
+      clientSecret,
+      redirectUri,
+      signingKey,
+      turnstileSiteKey: siteKey,
+    },
+    issueCode: (hash, record) => state.issueCode(hash, record, now()),
+    takeCode: (hash) => state.takeCode(hash, now()),
+    allowSignIn: () => state.allowSignIn(visitor, now()),
+    verifyTurnstile: (token) => checkTurnstile(token, ip),
+    now,
+  });
+}
 
 export async function route(
   request: Request,
@@ -110,6 +191,10 @@ export async function route(
       ? options.verifyTurnstile(token, remoteip)
       : turnstile(env, isLocal(request), token, remoteip);
   const url = new URL(request.url);
+  if (url.pathname.startsWith(`${DEMO_IDP_PATH}/`)) {
+    if (!hostOk(request, siteHosts(env))) return json(403, { error: "Bad Host header." });
+    return demoIdp(request, env, checkTurnstile);
+  }
   if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
   if (!hostOk(request, siteHosts(env))) return json(403, { error: "Bad Host header." });
   const local = isLocal(request);
