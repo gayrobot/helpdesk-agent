@@ -1,0 +1,50 @@
+<!-- @dsCard height=288 -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Inter:wght@400;500;600&display=swap">
+<style>
+html,body{margin:0}
+.cover{position:relative;width:960px;height:288px;background:var(--workspace);overflow:hidden;font-family:var(--font-shell)}
+.cover svg{position:absolute;inset:0}
+.sim{fill:var(--sim)}
+.chrome{fill:var(--chrome-bg)}
+.win{fill:var(--window);rx:var(--radius-window)}
+.bar{stroke:var(--line-soft);stroke-width:1}
+.act{fill:none;stroke:var(--active);stroke-width:2;rx:14px}
+.dot{fill:var(--step-dot)}
+.now{fill:var(--chrome-accent)}
+.name{position:absolute;left:40px;bottom:40px;max-width:440px}
+.name h1{margin:0;font-size:80px;line-height:.95;font-weight:600;color:var(--ink);letter-spacing:-0.01em}
+.name p{margin:16px 0 0;font-size:14px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="cover">
+<svg width="960" height="288" viewBox="0 0 960 288" aria-hidden="true">
+<!-- blocks: sim band 480x28 (top), chrome-bg band 480x36 (bottom), four window blocks on workspace; together ~40% of the cover -->
+<!-- arrangement: the lab screen itself, flattened: amber banner on top, windows on the desk, the dark replay bar under them, all right of x=480 -->
+<!-- pattern: 'geometric, modular, dense UI' row: window tiles cut at radius-window, one merged two rows tall and outlined in active, as on a step screen; plus a strip of step dots at space-16 pitch -->
+<!-- scales: gap space-16 (16px), padding space-16, corner radius-window (10px), outline active-outline (2px) offset 2px, dot pitch 16px -->
+<rect class="sim" x="480" y="0" width="480" height="28"/>
+<rect class="act" x="492" y="40" width="224" height="200"/>
+<rect class="win" x="496" y="44" width="216" height="192"/>
+<line class="bar" x1="496" y1="66" x2="712" y2="66"/>
+<rect class="win" x="728" y="44" width="216" height="88"/>
+<line class="bar" x1="728" y1="66" x2="944" y2="66"/>
+<rect class="win" x="728" y="148" width="216" height="88"/>
+<line class="bar" x1="728" y1="170" x2="944" y2="170"/>
+<rect class="chrome" x="480" y="252" width="480" height="36"/>
+<circle class="dot" cx="512" cy="270" r="5"/><circle class="dot" cx="528" cy="270" r="5"/><circle class="dot" cx="544" cy="270" r="5"/>
+<circle class="dot" cx="576" cy="270" r="5"/><circle class="dot" cx="592" cy="270" r="5"/>
+<circle class="dot" cx="624" cy="270" r="5"/><circle class="dot" cx="640" cy="270" r="5"/><circle class="dot" cx="656" cy="270" r="5"/><circle class="dot" cx="672" cy="270" r="5"/>
+<circle class="now" cx="692" cy="270" r="8"/>
+</svg>
+<div class="name">
+<h1>Lab shell</h1>
+<p>A quiet frame around a fictional company, with real versus simulated always in view.</p>
+</div>
+</div>
+</body>
+</html>
