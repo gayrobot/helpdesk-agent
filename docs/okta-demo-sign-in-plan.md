@@ -17,7 +17,7 @@ Proposal for Skylar's sign-off, 2026-11-28. Nothing here is built or applied yet
 - **Jamie and Casey stay passwordless** and public, through the site's sign-in (below).
 - **Skylar's account is the Okta org administrator only**, not a helpdesk persona.
 - **Morgan can approve:** Morgan joins `it-support` as well as `directory-admins`, as an IT director would in a real org.
-- **No Cloudflare Access** in front of the admin side for now. Morgan's password is the gate (see "Gating the admin side").
+- **Recommended, for Skylar to confirm: no Cloudflare Access** in front of the admin side for now. Morgan's password is the gate (see "Gating the admin side").
 
 ## The problem with a policy alone
 
@@ -120,7 +120,7 @@ The risk with option 3 is the site vouching for someone it shouldn't. Each case 
 
 ### Gating the admin side
 
-Decided 2026-11-28: **Morgan's password is the only gate**, with no Cloudflare Access.
+Recommended (Claude Code, 2026-11-28; Skylar to confirm): **Morgan's password is the only gate**, with no Cloudflare Access.
 - **For:** a leak costs little (above), and reviewers need one password and nothing else.
 - **Against:** who can use the admin side depends on who the password is forwarded to.
 - **Revisit:** if the password goes out widely, put Cloudflare Access in front of the admin pages only, with a named email list, so Jamie and Casey stay public.
@@ -142,7 +142,7 @@ Decided 2026-11-28: **Morgan's password is the only gate**, with no Cloudflare A
 
 ## Decisions this changes (each needs Skylar's sign-off)
 
-1. **`docs/plan.md`, tier 3:** tier 3 is Skylar and invited reviewers behind Cloudflare Access. With this plan, the Okta sign-in for Jamie and Casey is public. The admin side is gated by Morgan's password alone, given to people Skylar chooses. Cloudflare Access is dropped for now. The paragraph "Why Okta personas aren't open to the public" gets rewritten: Jamie and Casey need no published password, and Morgan's is shared, not published, under policies that stop a holder from changing it or locking others out.
+1. **`docs/plan.md`, tier 3:** tier 3 is Skylar and invited reviewers behind Cloudflare Access. With this plan, the Okta sign-in for Jamie and Casey is public. The admin side is gated by Morgan's password alone, given to people Skylar chooses. If Skylar confirms the recommendation, Cloudflare Access is dropped for now. The paragraph "Why Okta personas aren't open to the public" gets rewritten: Jamie and Casey need no published password, and Morgan's is shared, not published, under policies that stop a holder from changing it or locking others out.
 2. **The admin persona:** Morgan Hale stays the helpdesk's `directory-admins` persona, with no Okta admin role, and **joins `it-support`** so Morgan can approve. Skylar's account is the Okta org administrator and nothing else.
 3. **`okta-terraform`'s "Skylar sets synthetic users' passwords"** becomes: Jamie and Casey never have a password; Morgan's is set by Skylar in the admin console, and only Skylar changes it.
 4. **A long-lived signing secret** for the demo IdP (above).
