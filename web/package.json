@@ -17,6 +17,7 @@
     "eval-retrieval": "node src/node/eval-retrieval.ts",
     "eval": "node src/node/eval.ts",
     "audit:verify": "node src/node/audit-verify.ts",
+    "demo-idp:keygen": "node src/node/demo-idp-keygen.ts",
     "dev:worker": "node src/node/dev-worker.ts",
     "build:worker": "wrangler deploy --dry-run --outdir .wrangler/dry-run"
   },
