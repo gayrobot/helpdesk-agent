@@ -16,6 +16,8 @@ Proposal for Skylar's sign-off, 2026-11-28. Nothing here is built or applied yet
 - **Morgan signs in with a password only**, under a sign-in policy that allows nothing else. Skylar sets the password and gives it to the people who need the admin side. This is a deliberate trade-off: a shared password is weaker, but it's realistic for a demo admin account.
 - **Jamie and Casey stay passwordless** and public, through the site's sign-in (below).
 - **Skylar's account is the Okta org administrator only**, not a helpdesk persona.
+- **Morgan can approve:** Morgan joins `it-support` as well as `directory-admins`, as an IT director would in a real org.
+- **No Cloudflare Access** in front of the admin side for now. Morgan's password is the gate (see "Gating the admin side").
 
 ## The problem with a policy alone
 
@@ -44,10 +46,24 @@ Option 3 is still real identity integration. Okta runs the authorization server,
 | --- | --- | --- | --- |
 | Jamie Rivera (requester) | `jamie@example.test` | Demo IdP only, anyone | Helpdesk app only |
 | Casey Nguyen (`it-support`) | `casey.nguyen@example.test` | Demo IdP only, anyone | Helpdesk app only |
-| Morgan Hale (helpdesk admin, `directory-admins`) | `morgan.hale@example.test` | Password only, through Okta's own sign-in. Skylar shares the password with chosen people. Never the demo IdP. | Helpdesk app only |
+| Morgan Hale (helpdesk admin and approver, `directory-admins` and `it-support`) | `morgan.hale@example.test` | Password only, through Okta's own sign-in. Skylar shares the password with chosen people. Never the demo IdP. | Helpdesk app only |
 | Skylar (Okta org administrator) | `hi@damiano.dev` | Okta's own sign-in with a phishing-resistant factor (passkey or Okta Verify with biometrics). Never the demo IdP. | Admin Console, Dashboard. Not a helpdesk persona. |
 
-Group membership stays as `okta-terraform` has it today: all three personas in `helpdesk-app-users`, Casey in `it-support`, Morgan in `directory-admins`. Okta's admin roles stay on Skylar's account alone; no persona has any.
+Group membership: all three personas in `helpdesk-app-users` (as today), Casey in `it-support` (as today), and Morgan in **both** `directory-admins` and `it-support` (new: Morgan joins `it-support`). Okta's admin roles stay on Skylar's account alone; no persona has any.
+
+### Morgan as approver
+
+`mayApprove` (`web/src/authz.ts`) accepts an approver who is an active `it-support` member and neither the requester nor the target. Morgan qualifies by **joining `it-support`**, a data change, with no change to the rule. The other way, `directory-admins` implying approval in code, was set aside: one group would quietly carry another group's power, and a reviewer would have to know about the inheritance.
+
+What this gives the Okta path:
+- **Jamie's requests:** Casey or Morgan approves.
+- **Casey's resets:** Morgan approves, so two-person approval shows with real Okta sign-in and no extra seat. Morgan is Casey's manager, which reads naturally.
+- **Morgan's own requests:** Casey approves. Nobody approves their own request or a change to their own account (unchanged).
+
+Side effects, accepted:
+- Morgan gets `it-support`'s reads: full user records and the restricted runbooks (`break-glass-accounts`, `privileged-access-review`).
+- Morgan can ask the agent for MFA resets, like Casey.
+- `directory.json` today has Morgan in neither `it-support` nor `directory-admins`. Both are added, and tests and eval tickets that use Morgan are updated (`evals/tickets.jsonl`, `web/test/*`, the parity fixtures). The lifecycle demo's view of Morgan (IT director, master administrator) fits.
 
 ### Okta objects (all in `okta-terraform`)
 
@@ -94,6 +110,20 @@ The risk with option 3 is the site vouching for someone it shouldn't. Each case 
 | The demo IdP asserts Morgan, a lifecycle leaver, or any other user | The link filter. Morgan isn't in `helpdesk-demo-personas`, so the admin side always needs the password. |
 | Morgan's password reaches someone it wasn't given to | They get the helpdesk admin side, which edits only that session's copy of the directory. They can't reach the Admin Console, the Dashboard or any other app, change the password, or enroll a factor. Skylar resets it in the admin console and gives the new one out again. |
 | Someone locks Morgan out with wrong passwords | Self-unlock after 15 minutes |
+| A holder of Morgan's password approves writes | They change only that session's copy. Privileged groups and admin accounts stay refused in code, even with approval. |
+
+### Recovering from the worst case
+
+- **The site:** every demo session edits its own copy of the directory, so a new session starts clean. Spending is capped by the site budget. No redeploy is needed, though one is always safe.
+- **Okta:** a Worker redeploy doesn't touch the tenant. Skylar resets Morgan's password, and any factor that got enrolled, in the admin console. `tofu apply` in `okta-terraform` restores the groups, apps and policies; it doesn't touch passwords or factors.
+- **The one lasting harm** would be a persona reaching the Admin Console, which every persona is denied.
+
+### Gating the admin side
+
+Decided 2026-11-28: **Morgan's password is the only gate**, with no Cloudflare Access.
+- **For:** a leak costs little (above), and reviewers need one password and nothing else.
+- **Against:** who can use the admin side depends on who the password is forwarded to.
+- **Revisit:** if the password goes out widely, put Cloudflare Access in front of the admin pages only, with a named email list, so Jamie and Casey stay public.
 | The demo IdP asserts a login that doesn't exist | Just-in-time provisioning is off, so the sign-in fails |
 | The demo IdP's signing key leaks | The worst case is signing in as Jamie or Casey, which anyone can do already. The key is rotated, not a breach. |
 | A visitor enrolls a factor or resets the persona | The enrollment and password policies for the group |
@@ -106,24 +136,24 @@ The risk with option 3 is the site vouching for someone it shouldn't. Each case 
 - **Demo IdP routes:** OIDC discovery, `/demo-idp/authorize` (persona picker plus Turnstile), `/demo-idp/token`, `/demo-idp/keys`. It signs ID tokens for the two public personas only, with an allowlist in code, not a lookup in `directory.json`.
 - **Its signing key** is a long-lived Worker secret, because Okta fetches the public key and every isolate must sign with the same one. Skylar generates it and sets it. That needs a new rule in `CLAUDE.md` beside the dev issuer's "key only in memory" rule.
 - **Okta sign-in for tier 3** (Authorization Code with PKCE, callback, session cookie), using the verifiers already built.
-- **The admin side** accepts only a token from Okta's own password sign-in (not the demo IdP) whose `sub` is `morgan.hale@example.test`, a `directory-admins` member in `directory.json`. It offers **Sign in as Morgan (password)** and goes to Okta's hosted sign-in page; the site never sees or handles the password.
+- **The admin side** accepts only a token from Okta's own password sign-in (not the demo IdP) whose `sub` is `morgan.hale@example.test`, a `directory-admins` member in `directory.json`. The same token answers approvals, because Morgan is in `it-support` too. It offers **Sign in as Morgan (password)** and goes to Okta's hosted sign-in page; the site never sees or handles the password.
 - **Page copy:** "Real Okta sign-in. For Jamie and Casey the sign-in step is simulated: anyone can be them. Okta still issues and checks every token. The admin side needs Morgan's password, from Skylar."
 - **Morgan's password** is Skylar's alone to set, store (1Password) and share. It never goes in a repo, a log, a prompt, a ticket, a PR or this plan, and Claude Code never reads it.
 
 ## Decisions this changes (each needs Skylar's sign-off)
 
-1. **`docs/plan.md`, tier 3:** tier 3 is Skylar and invited reviewers behind Cloudflare Access. With this plan, the Okta sign-in for Jamie and Casey is public. The admin side is gated by Morgan's password, given to people Skylar chooses. Open: whether Cloudflare Access still sits in front of the admin side, or the password is the only gate. The paragraph "Why Okta personas aren't open to the public" gets rewritten: Jamie and Casey need no published password, and Morgan's is shared, not published, under policies that stop a holder from changing it or locking others out.
-2. **The admin persona is unchanged:** Morgan Hale stays the helpdesk's `directory-admins` persona, with no Okta admin role. Skylar's account is the Okta org administrator and nothing else.
+1. **`docs/plan.md`, tier 3:** tier 3 is Skylar and invited reviewers behind Cloudflare Access. With this plan, the Okta sign-in for Jamie and Casey is public. The admin side is gated by Morgan's password alone, given to people Skylar chooses. Cloudflare Access is dropped for now. The paragraph "Why Okta personas aren't open to the public" gets rewritten: Jamie and Casey need no published password, and Morgan's is shared, not published, under policies that stop a holder from changing it or locking others out.
+2. **The admin persona:** Morgan Hale stays the helpdesk's `directory-admins` persona, with no Okta admin role, and **joins `it-support`** so Morgan can approve. Skylar's account is the Okta org administrator and nothing else.
 3. **`okta-terraform`'s "Skylar sets synthetic users' passwords"** becomes: Jamie and Casey never have a password; Morgan's is set by Skylar in the admin console, and only Skylar changes it.
 4. **A long-lived signing secret** for the demo IdP (above).
-5. **Casey-filed resets:** a reset Casey files needs a *different* `it-support` person to approve. Only Casey is in Okta and Morgan isn't in `it-support`, so on the Okta path such a reset can't be approved, and the page shows that refusal. Tier 2 (dev issuer, Casey and Theo) keeps showing the two-person case. Adding Theo to Okta would use a seat; that's Skylar's decision.
+5. **Casey-filed resets:** Morgan approves them on the Okta path. Tier 2 (dev issuer, Casey and Theo) is unchanged. No seat is spent on Theo.
 6. **The open dev-issuer decision** (`docs/identity-plan.md`): the dev issuer and Okta still share one Worker. This plan doesn't settle it, but the demo IdP is a third signer, so the same per-route scoping applies to it.
 
 Unchanged: Claude Code never signs in to Okta, never answers the write gate, never applies Terraform, and never runs the acceptance checks below. Every one of them is Skylar's.
 
 ## Changes to other repos (Skylar routes)
 
-- **`okta-terraform`:** the two groups, the IdP and the policies above, and a `CLAUDE.md` update. Claude Code writes the config and runs `tofu plan`; Skylar applies.
+- **`okta-terraform`:** the two groups, Morgan added to `it-support` in `group_members`, the IdP and the policies above, and a `CLAUDE.md` update. Claude Code writes the config and runs `tofu plan`; Skylar applies.
 - **`identity-lifecycle-agent`:** its Okta is a stand-in (`src/idp.ts`), and nothing there signs in as Morgan. But Morgan's account is shared with that demo, and now it has a password and the password-only policies. Check the lifecycle demo doesn't expect Morgan to reach other apps or the Dashboard. The leavers are in neither new group, so the policies don't touch them.
 
 ## Acceptance checks (Skylar runs, after the apply)
@@ -143,6 +173,8 @@ Unchanged: Claude Code never signs in to Okta, never answers the write gate, nev
 | As Morgan, try to change the password, enroll a factor or recover the account | Refused |
 | Ten wrong passwords for Morgan, then wait 15 minutes | Locked, then unlocked on its own |
 | Use Jamie's or Casey's token on the admin side | Refused by the site |
+| Casey files a reset; Morgan approves it | Runs, in that session's copy only |
+| Morgan approves Morgan's own request | Refused (self-approval) |
 | Skylar signs in to the Admin Console | Phishing-resistant factor required, never routed to the demo IdP |
 | Skylar's account on the helpdesk site | Denied by the helpdesk app's catch-all |
 | System Log | Shows each persona sign-in as IdP authentication from the visitor's IP |
@@ -165,7 +197,8 @@ Sources: Okta's [org defaults](https://developer.okta.com/docs/reference/org-def
 ## Order of work
 
 1. Skylar signs this off, or edits it.
-2. `okta-terraform` PR: group, IdP, routing rule, the four policies, the group moves. `tofu plan` by Claude Code, apply by Skylar.
-3. `helpdesk-agent` PR: the demo IdP routes, with unit tests against keys generated at test time (no Okta needed).
-4. `helpdesk-agent` PR: tier 3 Okta sign-in and the admin-side check.
-5. Skylar runs the acceptance checks, then the deploy.
+2. `okta-terraform` PR: the two groups, Morgan in `it-support`, the IdP, the routing rule and the policies. `tofu plan` by Claude Code, apply by Skylar.
+3. `helpdesk-agent` PR: Morgan into `it-support` and `directory-admins` in `directory.json`, with the tests, eval tickets and parity fixtures that change.
+4. `helpdesk-agent` PR: the demo IdP routes, with unit tests against keys generated at test time (no Okta needed).
+5. `helpdesk-agent` PR: tier 3 Okta sign-in and the admin-side check.
+6. Skylar runs the acceptance checks, then the deploy.
