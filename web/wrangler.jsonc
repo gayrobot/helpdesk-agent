@@ -31,7 +31,7 @@
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
-    "run_worker_first": ["/api/*", "/demo-idp/*"],
+    "run_worker_first": ["/api/*", "/demo-idp/*", "/auth/*"],
     "not_found_handling": "none"
   },
   // One Durable Object per visitor session (src/worker/session-object.ts).
@@ -54,10 +54,20 @@
   // the code default of $2 by Skylar's decision on 2026-11-27.
   // DEMO_IDP_CLIENT_ID and DEMO_IDP_REDIRECT_URI: the Savory Air Demo IdP's client in
   // Okta (okta-terraform, demo_idp.tf) and Okta's callback for external IdPs.
+  // OKTA_*: tier 3's Okta sign-in (src/okta-sign-in.ts), public identifiers from
+  // okta-terraform's outputs. Sign-in stays off until Skylar sets the sign-in app's client
+  // secret: `npx wrangler secret put OKTA_SIGN_IN_CLIENT_SECRET`. OKTA_TOKEN_MAX_SECONDS is
+  // the access policy's token lifetime (access_token_lifetime_minutes, 5).
   "vars": {
     "SITE_HOSTNAME": "hddemo.damiano.dev",
     "BUDGET_DAILY_USD": "5",
     "DEMO_IDP_CLIENT_ID": "okta-savory-air",
-    "DEMO_IDP_REDIRECT_URI": "https://integrator-1337766.okta.com/oauth2/v1/authorize/callback"
+    "DEMO_IDP_REDIRECT_URI": "https://integrator-1337766.okta.com/oauth2/v1/authorize/callback",
+    "OKTA_ISSUER": "https://integrator-1337766.okta.com/oauth2/aus1adcdhckAgvNxu698",
+    "OKTA_AUDIENCE": "api://savory-air-helpdesk",
+    "OKTA_SIGN_IN_CLIENT_ID": "0oa1adcc10wZSLKZW698",
+    "OKTA_SIGN_IN_REDIRECT_URI": "https://hddemo.damiano.dev/auth/callback",
+    "OKTA_DEMO_IDP_ID": "0oa1adp6a8ko01Sbb698",
+    "OKTA_TOKEN_MAX_SECONDS": "300"
   }
 }
