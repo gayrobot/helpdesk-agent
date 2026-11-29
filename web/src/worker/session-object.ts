@@ -27,11 +27,25 @@ import {
 } from "../demo.ts";
 import { Directory } from "../directory.ts";
 import { DevIssuer, type IssuerKind, issuerKind } from "../identity.ts";
+import {
+  type OktaSignInConfig,
+  type OktaSignInEnv,
+  oktaKeys,
+  oktaSignInConfig,
+  type PendingSignIn,
+} from "../okta-sign-in.ts";
 import { Session, type SessionStore, type StoredRun } from "../session.ts";
+import { handleTier3Api, OktaSession, type Tier3Store } from "../tier3.ts";
 import type { EscalationRecord } from "../tools.ts";
 import { BUDGET_NAME } from "./budget-object.ts";
 import type { BudgetRpc } from "./routes.ts";
 import { VISITOR_HEADER } from "./routes.ts";
+
+/**
+ * The global fetch, called as a plain function: workerd can refuse a `fetch` called as a
+ * method of another object ("Illegal invocation"), and the Okta code calls it that way.
+ */
+const oktaFetch: typeof fetch = (input, init) => fetch(input, init);
 
 /** About 24 hours after a session's last use, its storage is deleted. */
 export const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
@@ -42,7 +56,7 @@ export const RUN_CHECK_MS = 8 * 60 * 1000;
 const MAX_STORED_RUNS = 20;
 
 /** SessionStore over Durable Object storage. Logs are append-only, one key per record. */
-export class DurableStore implements SessionStore {
+export class DurableStore implements SessionStore, Tier3Store {
   private readonly storage: DurableObjectStorage;
 
   constructor(storage: DurableObjectStorage) {
@@ -95,6 +109,26 @@ export class DurableStore implements SessionStore {
     return (await this.storage.get<StoredRun[]>("runs")) ?? [];
   }
 
+  async putPending(stateHash: string, pending: PendingSignIn): Promise<void> {
+    await this.storage.put(`okta_pending:${stateHash}`, pending);
+  }
+
+  async takePending(stateHash: string): Promise<PendingSignIn | null> {
+    const key = `okta_pending:${stateHash}`;
+    const pending = await this.storage.get<PendingSignIn>(key);
+    if (pending === undefined) return null;
+    await this.storage.delete(key);
+    return pending;
+  }
+
+  appendSignInLog(record: Record<string, unknown>) {
+    return this.append("signin", record);
+  }
+
+  async readSignInLog() {
+    return [...(await this.storage.list<Record<string, unknown>>({ prefix: "signin:" })).values()];
+  }
+
   async readLog() {
     const list = async (prefix: string) => [
       ...(await this.storage.list<Record<string, unknown>>({ prefix: `${prefix}:` })).values(),
@@ -112,17 +146,28 @@ export interface SessionTimings {
   runCheckMs?: number;
 }
 
-export interface SessionEnv {
+export interface SessionEnv extends OktaSignInEnv {
   BUDGET: DurableObjectNamespace<BudgetRpc & Rpc.DurableObjectBranded>;
   MODEL_CALLS?: string;
   SITE_HOSTNAME?: string;
 }
 
+/** Test builds only: stand in for Okta's endpoints (the real entry passes nothing). */
+export interface SessionTestHooks {
+  oktaFetch?: typeof fetch;
+}
+
 /** The Durable Object class, with the model client supplied by the entry point. */
-export function sessionObjectClass(makeClient: () => MessagesClient, timings: SessionTimings = {}) {
+export function sessionObjectClass(
+  makeClient: () => MessagesClient,
+  timings: SessionTimings = {},
+  hooks: SessionTestHooks = {},
+) {
+  const toOkta = hooks.oktaFetch ?? oktaFetch;
   const { ttlMs = SESSION_TTL_MS, runCheckMs = RUN_CHECK_MS, ...sessionTimings } = timings;
   return class HelpdeskSession extends DurableObject<SessionEnv> {
     private session: Promise<Session> | null = null;
+    private okta: OktaSession | null = null;
     private signIns: SideSignIns | null = null;
     private directory: Directory | null = null;
     private alarmSetAt = 0;
@@ -130,11 +175,11 @@ export function sessionObjectClass(makeClient: () => MessagesClient, timings: Se
 
     /**
      * Called once by the Worker when it creates the session. The issuer kind is fixed
-     * here and never changes (identity phase I5); only "dev" sessions open today.
+     * here and never changes (identity phase I5). An Okta session needs Okta configured.
      */
     async init(hash: string, kind: IssuerKind = "dev"): Promise<boolean> {
       const checked = issuerKind(kind);
-      if (checked !== "dev") return false; // Okta sign-in isn't wired yet: refuse to create
+      if (checked === "okta" && !oktaSignInConfig(this.env)) return false;
       if ((await this.ctx.storage.get("token_hash")) !== undefined) return false;
       await this.ctx.storage.put({ token_hash: hash, issuer_kind: checked });
       await this.touch(true);
@@ -158,6 +203,41 @@ export function sessionObjectClass(makeClient: () => MessagesClient, timings: Se
       await this.ctx.storage.setAlarm(
         busy ? Date.now() + runCheckMs : Math.max(last + ttlMs, Date.now() + 1),
       );
+    }
+
+    private kind(): Promise<IssuerKind> {
+      return this.ctx.storage.get("issuer_kind").then(issuerKind);
+    }
+
+    /** The Okta side of an Okta session. Never builds a dev issuer. */
+    private oktaSession(config: OktaSignInConfig): OktaSession {
+      this.directory ??= Directory.load();
+      this.okta ??= new OktaSession({
+        config,
+        store: new DurableStore(this.ctx.storage),
+        directory: this.directory,
+        keys: oktaKeys(config.issuer, toOkta),
+        fetch: toOkta,
+      });
+      return this.okta;
+    }
+
+    /**
+     * Okta's callback, from the Worker after it matched the browser's cookie to `state`.
+     * An RPC method, so no request from a visitor can reach it directly.
+     */
+    async finishOktaSignIn(
+      state: string,
+      code: string | null,
+      oktaError: string | null,
+    ): Promise<{ ok: true; side: string } | { ok: false; reason: string }> {
+      if ((await this.ctx.storage.get("token_hash")) === undefined) {
+        return { ok: false, reason: "expired" };
+      }
+      const config = oktaSignInConfig(this.env);
+      if ((await this.kind()) !== "okta" || !config) return { ok: false, reason: "off" };
+      await this.touch();
+      return this.oktaSession(config).finish(state, code, oktaError);
     }
 
     private budget() {
@@ -208,6 +288,19 @@ export function sessionObjectClass(makeClient: () => MessagesClient, timings: Se
     /** Check on a running ticket, or delete everything once the session has gone unused. */
     override async alarm(): Promise<void> {
       if ((await this.ctx.storage.get("token_hash")) === undefined) return;
+      if ((await this.kind()) === "okta") {
+        // Nothing runs in an Okta session yet: just its end of life.
+        const last = (await this.ctx.storage.get<number>("last_used")) ?? 0;
+        if (Date.now() < last + ttlMs) {
+          await this.rearm();
+          return;
+        }
+        this.okta = null;
+        this.directory = null;
+        await this.ctx.storage.deleteAlarm();
+        await this.ctx.storage.deleteAll();
+        return;
+      }
       // After an eviction this reopens the session, which settles an interrupted run.
       const session = await this.openSession();
       const last = (await this.ctx.storage.get<number>("last_used")) ?? 0;
@@ -237,6 +330,23 @@ export function sessionObjectClass(makeClient: () => MessagesClient, timings: Se
       if (hash === undefined) return json(403, { error: "Unknown session." });
       if (!(await tokenOk(request, hash))) return json(403, { error: "Missing or wrong token." });
       await this.touch();
+      if ((await this.kind()) === "okta") {
+        const config = oktaSignInConfig(this.env);
+        if (!config) {
+          return json(503, {
+            error: "Okta sign-in is switched off right now. Please try again later.",
+          });
+        }
+        const okta = this.oktaSession(config); // also loads the stock directory
+        return handleTier3Api(
+          request,
+          this.ctx.id.toString(),
+          okta,
+          hash,
+          this.directory as Directory,
+          { extraHosts: new Set(this.env.SITE_HOSTNAME ? [this.env.SITE_HOSTNAME] : []) },
+        );
+      }
       const session = await this.openSession();
       // The pickers read the stock directory; the gate reads the session's own copy.
       this.directory ??= Directory.load();

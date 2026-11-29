@@ -61,7 +61,7 @@ Everything here is OIDC / OAuth 2.0; there is no SAML.
 **Checked in the console on 2026-11-27** (Claude Code, read-only, in Skylar's signed-in Chrome; nothing was saved). The results are in `docs/identity-plan.md`, I5 findings.
 
 - [ ] **Custom authorization server, one for the helpdesk.** Create one named `savory-air-helpdesk` with audience `api://savory-air-helpdesk` (decided 2026-11-27: one audience for all tools; resources are kept apart by scope), named so the lifecycle demo's servers sit beside it in the shared tenant. Add the scopes `directory:read`, `devices:read`, `directory:mfa.reset`, `directory:group.add`, `runbooks:read`, `tickets:escalate`. Add an access policy: a new free org's server may have none. Set the shortest access token lifetime Okta allows, and write the number down here.
-- [ ] **Sign-in app** (tier 3): an OIDC app integration, Authorization Code with PKCE, sign-in redirect `https://hddemo.damiano.dev/auth/callback` (that route lands in a later PR). Assign only the synthetic users.
+- [ ] **Sign-in app** (tier 3): an OIDC app integration, Authorization Code with PKCE, sign-in redirect `https://hddemo.damiano.dev/auth/callback` (the route landed with step 5a, section 1d). Assign only the synthetic users.
 - [ ] **Agent app:** an API Services app integration with the Token Exchange grant (Grant type → Advanced). Client authentication: public key / private key if Okta offers it for this grant, otherwise client secret. Make the authorization server trust itself for the exchange (Trusted servers), as in Okta's token exchange guide.
 - [ ] **Users: three, at most** (Skylar's cap, 2026-11-27). Each has an `@example.test` login. Terraform sets no password; you set passwords in the console. Never give a synthetic user an Okta admin role. "Master administrator" is the helpdesk's `directory-admins` role, not an Okta role.
   - **User:** `jamie@example.test`, Jamie Rivera, the requester.
@@ -79,6 +79,21 @@ Everything here is OIDC / OAuth 2.0; there is no SAML.
   ```
 
   Rename the item and fields to whatever you use. The agent's secret stays out of `.env.tpl` until the code that needs it lands.
+
+## 1d. Tier 3: Okta sign-in on the site (added 2026-11-29)
+
+Step 5a of `docs/okta-demo-sign-in-plan.md`. The code is merged off: sign-in stays off until the client secret below is set. The public identifiers (issuer, audience, sign-in client id, demo IdP id) are vars in `web/wrangler.jsonc`, copied from `okta-terraform`'s outputs.
+
+- [ ] **Set the sign-in app's client secret** (Skylar only; it's in `okta-terraform`'s local state, or the app's page in the admin console). Wrangler asks for it at a prompt, so it never goes in a file or your shell history:
+
+  ```bash
+  npx --prefix web wrangler secret put OKTA_SIGN_IN_CLIENT_SECRET
+  ```
+
+- [ ] **Check the access token lifetime** matches `OKTA_TOKEN_MAX_SECONDS` (300, from `access_token_lifetime_minutes = 5`). A longer lifetime than that var is refused at sign-in.
+- [ ] **Deploy** from a merged, green `main` (Claude Code may, CLAUDE.md).
+- [ ] **First live sign-ins** at `https://hddemo.damiano.dev/signin/`: Jamie on the left (Demo IdP), then Morgan on the right (password). Expect each side to show "Signed in through Okta" with a token id, and the sign-in log to show both. Then try Casey on the left while still signed in as Jamie at Okta: if Okta answers as Jamie, the page must say "a different person" and refuse.
+- [ ] **Tell Claude Code what Okta sent** for a Demo IdP sign-in and for Morgan's password sign-in, so the admin check can use it. The page's sign-in log shows the ID token's `idp` and `amr` for each sign-in (the token itself never reaches the browser); Okta's System Log has the same. Don't paste a token anywhere.
 
 ## 2. GitHub hygiene
 

@@ -8,6 +8,9 @@
  * Tier 2 (the split-screen demo): POST /api/sessions, and the session API in
  * `TIER2_ROUTES` forwarded to each session's Durable Object. Public only while
  * `TIER2_PUBLIC` is true; any other /api/ path is 404 on the public hostname.
+ * Tier 3 (Okta sign-in, src/tier3.ts): POST /api/sessions with `kind: "okta"`, the same
+ * session API, and GET /auth/callback. Off unless Okta's configuration and the sign-in
+ * app's client secret are set.
  */
 import { hostOk, isLocal, json, originOk, readJson, SESSION_HEADER, tokenHash } from "../api.ts";
 import { type AskResult, askRunbooks, handleAsk } from "../ask.ts";
@@ -24,8 +27,10 @@ import {
   type SigningKey,
 } from "../demo-idp.ts";
 import { Directory } from "../directory.ts";
-import { DevIssuer } from "../identity.ts";
-import { BadRequest } from "../session.ts";
+import { DevIssuer, type IssuerKind } from "../identity.ts";
+import { type OktaSignInEnv, oktaSignInConfig, STATE_PATTERN } from "../okta-sign-in.ts";
+import { BadRequest, timingSafeEqual } from "../session.ts";
+import { clearStateCookie, readStateCookie } from "../tier3.ts";
 import { verifyTurnstile } from "../turnstile.ts";
 import { BUDGET_NAME } from "./budget-object.ts";
 import { DEMO_IDP_NAME } from "./demo-idp-object.ts";
@@ -43,10 +48,17 @@ export interface DemoIdpRpc {
   allowSignIn(visitor: string, now: number): Promise<boolean>;
 }
 
-export interface Env {
-  SESSIONS: DurableObjectNamespace<
-    { init(hash: string): Promise<boolean> } & Rpc.DurableObjectBranded
-  >;
+export interface SessionRpc {
+  init(hash: string, kind?: IssuerKind): Promise<boolean>;
+  finishOktaSignIn(
+    state: string,
+    code: string | null,
+    oktaError: string | null,
+  ): Promise<{ ok: true; side: string } | { ok: false; reason: string }>;
+}
+
+export interface Env extends OktaSignInEnv {
+  SESSIONS: DurableObjectNamespace<SessionRpc & Rpc.DurableObjectBranded>;
   BUDGET: DurableObjectNamespace<BudgetRpc & Rpc.DurableObjectBranded>;
   ASSETS: Fetcher;
   /** The public hostname, e.g. hddemo.damiano.dev. */
@@ -75,6 +87,8 @@ export const TIER2_PUBLIC = true;
 /** The session API paths a public request may reach (anything else under /api/ is 404). */
 const TIER2_ROUTES: readonly RegExp[] = [
   /^\/api\/sign-in$/,
+  /^\/api\/auth\/start$/,
+  /^\/api\/auth\/me$/,
   /^\/api\/requesters$/,
   /^\/api\/current$/,
   /^\/api\/log$/,
@@ -180,6 +194,51 @@ async function demoIdp(
   });
 }
 
+/** Where Okta sends the browser back; registered on the sign-in app (okta-terraform). */
+export const CALLBACK_PATH = "/auth/callback";
+/** The tier 3 page, where the callback lands with a fixed word in the query. */
+const SIGN_IN_PAGE = "/signin/";
+
+function backToPage(query: Record<string, string>): Response {
+  return new Response(null, {
+    status: 303,
+    headers: {
+      Location: `${SIGN_IN_PAGE}?${new URLSearchParams(query)}`,
+      "Set-Cookie": clearStateCookie(),
+      "Cache-Control": "no-store",
+      "Referrer-Policy": "no-referrer",
+    },
+  });
+}
+
+/**
+ * GET /auth/callback?code=...&state=... (or &error=...). The `state` must equal the
+ * HttpOnly cookie this browser got at the start, and names the session; that session
+ * then checks it against its single-use pending sign-in. Okta's own error text is never
+ * passed on: the page gets a fixed word.
+ */
+async function oktaCallback(request: Request, env: Env): Promise<Response> {
+  if (request.method !== "GET") return json(405, { error: "Method not allowed." });
+  if (!oktaSignInConfig(env)) return backToPage({ error: "off" });
+  const url = new URL(request.url);
+  const state = url.searchParams.get("state") ?? "";
+  const cookie = readStateCookie(request) ?? "";
+  const match = STATE_PATTERN.exec(state);
+  if (!match || !cookie || !timingSafeEqual(cookie, state)) return backToPage({ error: "state" });
+  let id: DurableObjectId;
+  try {
+    id = env.SESSIONS.idFromString(match[1] as string);
+  } catch {
+    return backToPage({ error: "state" });
+  }
+  const result = await env.SESSIONS.get(id).finishOktaSignIn(
+    state,
+    url.searchParams.get("code"),
+    url.searchParams.get("error"),
+  );
+  return result.ok ? backToPage({ signed_in: result.side }) : backToPage({ error: result.reason });
+}
+
 export async function route(
   request: Request,
   env: Env,
@@ -191,6 +250,13 @@ export async function route(
       ? options.verifyTurnstile(token, remoteip)
       : turnstile(env, isLocal(request), token, remoteip);
   const url = new URL(request.url);
+  if (url.pathname === CALLBACK_PATH) {
+    if (!hostOk(request, siteHosts(env))) return json(403, { error: "Bad Host header." });
+    if (!(isLocal(request) || (options.tier2Public ?? TIER2_PUBLIC))) {
+      return json(404, { error: "Not found." });
+    }
+    return oktaCallback(request, env);
+  }
   if (url.pathname.startsWith(`${DEMO_IDP_PATH}/`)) {
     if (!hostOk(request, siteHosts(env))) return json(403, { error: "Bad Host header." });
     return demoIdp(request, env, checkTurnstile);
@@ -214,7 +280,7 @@ export async function route(
     return json(200, {
       turnstileSiteKey: local ? TEST_SITEKEY : (env.TURNSTILE_SITEKEY ?? null),
       answersOn: env.MODEL_CALLS === "on",
-      tiers: { ask: true, demo: tier2Open, signIn: false },
+      tiers: { ask: true, demo: tier2Open, signIn: tier2Open && oktaSignInConfig(env) !== null },
     });
   }
 
@@ -268,6 +334,15 @@ export async function route(
       return json(400, { error: exc instanceof BadRequest ? exc.message : "Bad request." });
     }
     if (!ip) return json(403, { error: "Request not from this page." });
+    let kind: IssuerKind;
+    if (data.kind === undefined || data.kind === "dev") kind = "dev";
+    else if (data.kind === "okta") kind = "okta";
+    else return json(400, { error: "kind is dev or okta." });
+    if (kind === "okta" && !oktaSignInConfig(env)) {
+      return json(503, {
+        error: "Okta sign-in is switched off right now. Please try again later.",
+      });
+    }
     const budget = env.BUDGET.get(env.BUDGET.idFromName(BUDGET_NAME));
     const reply = await handleNewSession(data, {
       modelCallsOn: env.MODEL_CALLS === "on",
@@ -279,7 +354,7 @@ export async function route(
       create: async () => {
         const id = env.SESSIONS.newUniqueId();
         const token = randomHex(32);
-        if (!(await env.SESSIONS.get(id).init(await tokenHash(token)))) return null;
+        if (!(await env.SESSIONS.get(id).init(await tokenHash(token), kind))) return null;
         return { session: id.toString(), token };
       },
     });

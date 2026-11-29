@@ -121,7 +121,7 @@ Decided 2026-11-25 (Skylar). The site is a proof of concept for reviewers, not a
 | --- | --- | --- | --- |
 | 1. Anonymous | Anyone | The explainer page, plus runbook questions only (`search_runbooks` and the reply; no directory reads, no writes). Haiku. | none |
 | 2. Guided demo | Anyone | A requester persona on the left and a **helpdesk** persona (`it-support`) on the right. The helpdesk side can approve the requester's write, or ask the agent itself to reset MFA for an ordinary user, as a test of agent permissions (below). The I1–I4 rules hold: reads filtered by role, a stranger's write refused before approval, and no one approves their own request: a reset the helpdesk files needs the *other* helpdesk persona's Approve (the right side switches between two, e.g. Casey Nguyen and Theo Park). Writes change only that session's Durable Object. | The dev issuer, labelled "simulated sign-in" on the page |
-| 3. Real sign-in | Skylar and invited reviewers, behind Cloudflare Access | Everything in tier 2, signed in through Okta with per-tool scoped tokens, and the right side is an **admin**, who can also edit user records directly (below) | Okta (I5) |
+| 3. Real sign-in | Anyone as Jamie or Casey (through the Savory Air Demo IdP, no password); the admin side needs Morgan's password, which Skylar shares. No Cloudflare Access (`docs/okta-demo-sign-in-plan.md`, signed off 2026-11-28) | Everything in tier 2, signed in through Okta with per-tool scoped tokens, and the right side is an **admin**, who can also edit user records directly (below) | Okta (I5) |
 
 **Agent permissions, the point of tier 2** (decided 2026-11-25):
 - **What the agent may do follows the role.** It holds only the scopes of the role it acts for, one call at a time (I2's delegated tokens). For the helpdesk role that is directory reads, runbook search, escalation and `directory:mfa.reset`.
@@ -143,7 +143,7 @@ Decided 2026-11-25 (Skylar). The site is a proof of concept for reviewers, not a
 - **On a phone** the two sides stack, with a toggle between them.
 - **Honesty:** one visitor drives both sides, so the split proves the rule (the approver's identity is not the requester's), not that two different people were involved.
 
-**Why Okta personas aren't open to the public:** that would mean publishing passwords to a real identity tenant. Anyone could then change a persona's password or MFA or lock it out, and it would run into the free plan's user limits. Tier 2 shows the same enforcement code to everyone; tier 3 shows the authentication is real, to people Skylar chooses.
+**Superseded 2026-11-28** by `docs/okta-demo-sign-in-plan.md` (Jamie and Casey need no published password; Morgan's is shared, not published). The original reasoning: **Why Okta personas aren't open to the public:** that would mean publishing passwords to a real identity tenant. Anyone could then change a persona's password or MFA or lock it out, and it would run into the free plan's user limits. Tier 2 shows the same enforcement code to everyone; tier 3 shows the authentication is real, to people Skylar chooses.
 
 **Deploy, decided 2026-11-26 (Skylar):**
 - **Where:** the site is `hddemo.damiano.dev`, deployed by Claude Code from this machine with Skylar's wrangler login, and it ships tier by tier.

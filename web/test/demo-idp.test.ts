@@ -188,6 +188,14 @@ test("demo_idp_discovery_names_this_issuer", async () => {
 
 // ---------------------------------------------------------------- authorize
 
+test("demo_idp_authorize_ignores_a_forwarded_prompt_or_max_age", async () => {
+  // Tier 3 asks Okta for prompt=login; if Okta forwards it, the picker still shows.
+  const params = await authorizeParams({ login_hint: JAMIE, prompt: "login", max_age: "0" });
+  const res = await harness().call(getAuthorize(params));
+  assert.equal(res.status, 200);
+  assert.match(await res.text(), /Continue as Jamie Rivera/);
+});
+
 test("demo_idp_authorize_shows_the_picker_with_turnstile", async () => {
   const res = await harness().call(getAuthorize(await authorizeParams({ login_hint: JAMIE })));
   assert.equal(res.status, 200);

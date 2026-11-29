@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in with Okta</title>
+  <link rel="stylesheet" href="/lab/tokens.css">
+  <link rel="stylesheet" href="/lab/components.css">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/signin/app.js" defer></script>
+</head>
+<body class="lab-page demo-page">
+  <header class="lab-bar">
+    <ol class="lab-bar__crumbs" aria-label="You are here">
+      <li><a class="lab-mark" href="/" title="The lab's front page">LAB</a></li>
+      <li class="lab-bar__company"><a href="/#savory-air" title="What's real and what's simulated about Savory Air">Savory Air</a></li>
+      <li><a href="/" title="The helpdesk agent's overview">Helpdesk agent</a></li>
+    </ol>
+    <nav class="lab-bar__nav" aria-label="Lab">
+      <a href="/">Overview</a>
+      <a href="/ask/">Ask a runbook question</a>
+      <a href="/demo/">Helpdesk demo</a>
+      <a class="lab-bar__credit" href="https://damiano.dev/" rel="noopener">Built by Skylar Damiano ↗</a>
+    </nav>
+  </header>
+  <div class="lab-sim-banner" role="note" aria-label="Simulation notice">
+    <strong class="lab-sim-banner__label">SIMULATED COMPANY</strong>
+    <p>Savory Air and its people are invented. The Okta sign-in is real: Okta issues and checks every token. For Jamie and Casey the step where you prove who you are is simulated, so anyone can be them. The admin side needs Morgan's password, from Skylar. Don't enter real details.</p>
+  </div>
+  <main class="page page--wide">
+    <div class="page-head">
+      <h1>Sign in with Okta</h1>
+      <p class="note">Each side signs in through a real Okta tenant and holds its own Okta token. The server checks the token against Okta's keys and checks it names the person you picked. Jamie and Casey come in through the Savory Air Demo IdP, a small sign-in step this site runs for Okta, so nobody needs a password. Morgan, the admin, signs in with a password at Okta.</p>
+    </div>
+    <div class="page-body">
+      <section id="off" class="card" hidden>
+        <h2>Not switched on yet</h2>
+        <p id="off-text">Okta sign-in isn't switched on on this site yet. The <a href="/demo/">helpdesk demo</a> runs the same rules with a simulated sign-in.</p>
+      </section>
+      <section id="start" class="card" aria-labelledby="start-heading" hidden>
+        <h2 id="start-heading">Start a session</h2>
+        <p class="meta">A session lasts about a day after its last use, then its storage is deleted.</p>
+        <div id="turnstile" class="turnstile"></div>
+        <div class="row">
+          <button id="start-btn" type="button" disabled>Start</button>
+          <span id="start-status" role="status"></span>
+        </div>
+      </section>
+      <p id="flash" class="meta" role="status"></p>
+      <div id="signin" hidden>
+        <div class="split">
+          <div class="side" aria-labelledby="left-heading">
+            <h2 id="left-heading" class="side-title">Requester</h2>
+            <section class="card">
+              <div id="left-personas" class="row"></div>
+              <p id="left-who" class="meta"></p>
+            </section>
+          </div>
+          <div class="side" aria-labelledby="right-heading">
+            <h2 id="right-heading" class="side-title">Helpdesk or admin (it-support)</h2>
+            <section class="card">
+              <div id="right-personas" class="row"></div>
+              <p id="right-who" class="meta"></p>
+              <h3 class="section-label">Sign-in log</h3>
+              <p class="meta">Every start, sign-in and refusal in this session. Tokens are shown by id only.</p>
+              <ol id="log" class="audit"></ol>
+            </section>
+          </div>
+        </div>
+        <section class="card">
+          <h2>What comes next</h2>
+          <p>Filing tickets after an Okta sign-in needs the agent to trade each person's Okta token for a short, single-purpose token per tool call (Okta's On-Behalf-Of token exchange). That's the next step. The <a href="/demo/">helpdesk demo</a> shows the same rules today with a simulated sign-in.</p>
+        </section>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

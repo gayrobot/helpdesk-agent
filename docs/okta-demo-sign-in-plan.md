@@ -209,5 +209,7 @@ Sources: Okta's [org defaults](https://developer.okta.com/docs/reference/org-def
 2. `okta-terraform` PR: the two groups, Morgan in `it-support`, the IdP, the routing rule and the policies. `tofu plan` by Claude Code, apply by Skylar.
 3. `helpdesk-agent` PR: Morgan into `it-support` and `directory-admins` in `directory.json`, with the tests, eval tickets and parity fixtures that change.
 4. `helpdesk-agent` PR: the demo IdP routes, with unit tests against keys generated at test time (no Okta needed).
-5. `helpdesk-agent` PR: tier 3 Okta sign-in and the admin-side check.
+5. `helpdesk-agent` PR, split in two (2026-11-29):
+   - **5a:** tier 3 Okta sign-in and the admin-side check (`web/src/okta-sign-in.ts`, `web/src/tier3.ts`, `/signin/`). Off until Skylar sets `OKTA_SIGN_IN_CLIENT_SECRET` (`docs/operator-checklist.md`, 1d).
+   - **5b:** tickets in an Okta session: the agent's On-Behalf-Of token exchange with Okta, an Okta `SignIn`, and the gate's mixed-issuer test. Needs the agent app's client secret as a second Worker secret. Okta's access tokens live 5 minutes with no refresh, and an approval can wait 5 minutes, so 5b has to settle how a token outlives a pending approval.
 6. Skylar runs the acceptance checks, then the deploy.
