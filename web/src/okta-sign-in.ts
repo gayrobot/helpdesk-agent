@@ -239,6 +239,28 @@ export interface VerifiedSignIn {
   exp: number;
   /** The Okta access token: kept in memory for the agent's token exchange, never shown. */
   token: string;
+  /**
+   * The ID token's `idp` and `amr`, recorded so a live sign-in shows what Okta sends for
+   * each way in. Nothing decides on them yet. The ID token came straight from Okta's token
+   * endpoint over TLS (OIDC Core 3.1.3.7), and only these two claims are read.
+   */
+  evidence: { idp: string | null; amr: string[] | null };
+}
+
+function idTokenEvidence(idToken: unknown): VerifiedSignIn["evidence"] {
+  const none = { idp: null, amr: null };
+  if (typeof idToken !== "string" || idToken.length > 8192) return none;
+  try {
+    const claims = parseClaims(b64urlDecode(idToken.split(".")[1] ?? ""));
+    const idp = typeof claims.idp === "string" ? claims.idp.slice(0, 64) : null;
+    const amr =
+      Array.isArray(claims.amr) && claims.amr.every((m) => typeof m === "string")
+        ? (claims.amr as string[]).slice(0, 8).map((m) => m.slice(0, 32))
+        : null;
+    return { idp, amr };
+  } catch {
+    return none;
+  }
 }
 
 const MAX_TOKEN_RESPONSE_BYTES = 64 * 1024;
@@ -318,5 +340,11 @@ export async function finishSignIn(
   if (sub.toLowerCase() !== pending.email) throw new SignInRefused("wrong_person");
   // Verified above, so reading the expiry back out is safe.
   const claims = parseClaims(b64urlDecode(token.split(".")[1] as string));
-  return { email: pending.email, jti, exp: claims.exp as number, token };
+  return {
+    email: pending.email,
+    jti,
+    exp: claims.exp as number,
+    token,
+    evidence: idTokenEvidence((body as { id_token?: unknown }).id_token),
+  };
 }

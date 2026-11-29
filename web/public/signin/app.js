@@ -188,7 +188,8 @@ async function showLog() {
   list.replaceChildren();
   for (const rec of r.data.sign_ins || []) {
     const li = document.createElement("li");
-    const parts = [rec.ts, rec.event, rec.side, rec.persona, rec.method, rec.role, rec.reason, rec.jti && `jti ${rec.jti}`];
+    const parts = [rec.ts, rec.event, rec.side, rec.persona, rec.method, rec.role, rec.reason, rec.jti && `jti ${rec.jti}`,
+      rec.id_token_idp && `idp ${rec.id_token_idp}`, rec.id_token_amr && `amr ${rec.id_token_amr.join(",")}`];
     li.textContent = parts.filter(Boolean).join(" · ");
     list.appendChild(li);
   }

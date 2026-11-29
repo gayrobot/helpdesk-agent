@@ -149,7 +149,15 @@ function fakeOkta() {
         KEYS.privateKey,
         "RS256",
       );
-      return new Response(JSON.stringify({ access_token: access, token_type: "Bearer" }));
+      // An unsigned stand-in ID token: only its idp and amr are ever read.
+      const idToken = `e30.${b64urlEncode(
+        new TextEncoder().encode(
+          JSON.stringify({ sub: entry.sub, idp: "0oademoidp000test", amr: ["fed"] }),
+        ),
+      )}.x`;
+      return new Response(
+        JSON.stringify({ access_token: access, id_token: idToken, token_type: "Bearer" }),
+      );
     }) as unknown as typeof fetch,
   };
   return okta;
@@ -308,6 +316,9 @@ test("okta sign-in: start sets an HttpOnly state cookie, the callback activates 
   assert.equal(tokenCall.init?.redirect, "error");
   const body = JSON.stringify(me.data) + JSON.stringify(store.log);
   assert.ok(!body.includes("eyJ"), "no JWT in the reply or the log");
+  const signedIn = store.log.find((r) => r.event === "okta_sign_in");
+  assert.equal(signedIn?.id_token_idp, "0oademoidp000test");
+  assert.deepEqual(signedIn?.id_token_amr, ["fed"]);
   assert.ok(!body.includes(SECRET));
   // A made-up handle identifies nobody.
   assert.equal((await api("GET", "/api/auth/me", undefined, "x".repeat(43))).status, 401);

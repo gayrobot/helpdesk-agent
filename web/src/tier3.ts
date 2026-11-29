@@ -177,6 +177,8 @@ export class OktaSession {
       role,
       jti: verified.jti,
       exp: verified.exp,
+      id_token_idp: verified.evidence.idp,
+      id_token_amr: verified.evidence.amr,
     });
     return { ok: true, side: pending.side };
   }

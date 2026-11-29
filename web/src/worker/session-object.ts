@@ -41,6 +41,12 @@ import { BUDGET_NAME } from "./budget-object.ts";
 import type { BudgetRpc } from "./routes.ts";
 import { VISITOR_HEADER } from "./routes.ts";
 
+/**
+ * The global fetch, called as a plain function: workerd can refuse a `fetch` called as a
+ * method of another object ("Illegal invocation"), and the Okta code calls it that way.
+ */
+const oktaFetch: typeof fetch = (input, init) => fetch(input, init);
+
 /** About 24 hours after a session's last use, its storage is deleted. */
 export const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 const ALARM_REFRESH_MS = 60_000;
@@ -146,8 +152,18 @@ export interface SessionEnv extends OktaSignInEnv {
   SITE_HOSTNAME?: string;
 }
 
+/** Test builds only: stand in for Okta's endpoints (the real entry passes nothing). */
+export interface SessionTestHooks {
+  oktaFetch?: typeof fetch;
+}
+
 /** The Durable Object class, with the model client supplied by the entry point. */
-export function sessionObjectClass(makeClient: () => MessagesClient, timings: SessionTimings = {}) {
+export function sessionObjectClass(
+  makeClient: () => MessagesClient,
+  timings: SessionTimings = {},
+  hooks: SessionTestHooks = {},
+) {
+  const toOkta = hooks.oktaFetch ?? oktaFetch;
   const { ttlMs = SESSION_TTL_MS, runCheckMs = RUN_CHECK_MS, ...sessionTimings } = timings;
   return class HelpdeskSession extends DurableObject<SessionEnv> {
     private session: Promise<Session> | null = null;
@@ -200,8 +216,8 @@ export function sessionObjectClass(makeClient: () => MessagesClient, timings: Se
         config,
         store: new DurableStore(this.ctx.storage),
         directory: this.directory,
-        keys: oktaKeys(config.issuer, fetch),
-        fetch,
+        keys: oktaKeys(config.issuer, toOkta),
+        fetch: toOkta,
       });
       return this.okta;
     }

@@ -93,7 +93,7 @@ Step 5a of `docs/okta-demo-sign-in-plan.md`. The code is merged off: sign-in sta
 - [ ] **Check the access token lifetime** matches `OKTA_TOKEN_MAX_SECONDS` (300, from `access_token_lifetime_minutes = 5`). A longer lifetime than that var is refused at sign-in.
 - [ ] **Deploy** from a merged, green `main` (Claude Code may, CLAUDE.md).
 - [ ] **First live sign-ins** at `https://hddemo.damiano.dev/signin/`: Jamie on the left (Demo IdP), then Morgan on the right (password). Expect each side to show "Signed in through Okta" with a token id, and the sign-in log to show both. Then try Casey on the left while still signed in as Jamie at Okta: if Okta answers as Jamie, the page must say "a different person" and refuse.
-- [ ] **Tell Claude Code what Okta's token carried** for a Demo IdP sign-in and for Morgan's password sign-in (the `idp` and `amr` claims, if any), so the admin check can use them. Read them from the token in the browser's network panel or Okta's System Log; don't paste a token anywhere.
+- [ ] **Tell Claude Code what Okta sent** for a Demo IdP sign-in and for Morgan's password sign-in, so the admin check can use it. The page's sign-in log shows the ID token's `idp` and `amr` for each sign-in (the token itself never reaches the browser); Okta's System Log has the same. Don't paste a token anywhere.
 
 ## 2. GitHub hygiene
 

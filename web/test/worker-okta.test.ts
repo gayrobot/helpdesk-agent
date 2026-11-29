@@ -1,6 +1,7 @@
-// Tier 3's routes in workerd (test/worker/wrangler.okta.jsonc): Okta sessions, the start
-// of a sign-in, and the callback's cookie check. No request here reaches Okta: the
-// redemption and token checks are covered against a fake Okta in okta-sign-in.test.ts.
+// Tier 3's routes in workerd (test/worker/wrangler.okta.jsonc): Okta sessions, a whole
+// sign-in through the callback, and the callback's cookie check. Okta is faked inside the
+// isolate (test/worker/entry-okta.ts); nothing here reaches Okta. The token checks are
+// covered in detail in okta-sign-in.test.ts.
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -150,4 +151,66 @@ test("okta worker: a dev session has no Okta routes, and the kind is checked", a
   assert.equal(started.headers.get("Set-Cookie"), null);
   assert.equal((await newSession("Okta")).status, 400);
   assert.equal((await newSession("none")).status, 400);
+});
+
+/** Start a sign-in and come back from the fake Okta as `as`. */
+async function oktaSignIn(
+  call: ReturnType<typeof caller>,
+  side: string,
+  email: string,
+  as = email,
+) {
+  const started = await call("POST", "/api/auth/start", { side, email });
+  assert.equal(started.status, 200);
+  const stateValue = new URL(started.data.authorize_url).searchParams.get("state") as string;
+  const code = b64urlEncode(new TextEncoder().encode(as));
+  const r = await callback({ state: stateValue, code }, `__Host-helpdesk-okta-state=${stateValue}`);
+  assert.equal(r.status, 303);
+  return { handle: started.data.handle as string, location: r.headers.get("Location") };
+}
+
+test("okta worker: a whole sign-in, then Morgan as admin, and the wrong person refused", async () => {
+  const s = await newSession("okta");
+  const id = s.data.session as string;
+  const token = s.data.token as string;
+  const call = caller(id, token);
+  const me = async (handle: string) => {
+    const r = await fetch(`${origin}/api/auth/me`, {
+      headers: {
+        "X-Helpdesk-Session": id,
+        "X-Helpdesk-Token": token,
+        "X-Helpdesk-Identity": handle,
+      },
+    });
+    return { status: r.status, data: (await r.json()) as Json };
+  };
+
+  const jamie = await oktaSignIn(call, "requester", "jamie@example.test");
+  assert.equal(jamie.location, "/signin/?signed_in=requester");
+  const who = await me(jamie.handle);
+  assert.equal(who.status, 200);
+  assert.equal(who.data.email, "jamie@example.test");
+  assert.equal(who.data.issuer, "okta");
+  assert.equal(who.data.role, "requester");
+
+  const morgan = await oktaSignIn(call, "helpdesk", "morgan.hale@example.test");
+  assert.equal(morgan.location, "/signin/?signed_in=helpdesk");
+  assert.equal((await me(morgan.handle)).data.role, "admin");
+
+  const wrong = await oktaSignIn(
+    call,
+    "requester",
+    "casey.nguyen@example.test",
+    "jamie@example.test",
+  );
+  assert.equal(wrong.location, "/signin/?error=wrong_person");
+  assert.equal((await me(wrong.handle)).status, 401);
+});
+
+test("okta worker: an Okta session never takes a simulated sign-in", async () => {
+  const s = await newSession("okta");
+  const call = caller(s.data.session as string, s.data.token as string);
+  const r = await call("POST", "/api/sign-in", { side: "requester", email: "jamie@example.test" });
+  assert.notEqual(r.status, 200);
+  assert.equal(r.data.token, undefined);
 });
