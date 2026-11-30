@@ -13,7 +13,26 @@
       "Bash(printenv:*)",
       "Bash(cat .env:*)",
       "Bash(cat .dev.vars:*)",
-      "Bash(wrangler secret get:*)"
+      "Bash(wrangler secret get:*)",
+      "Bash(op run --env-file=.env.w4.tpl:*)",
+      "Bash(op run --env-file .env.w4.tpl:*)",
+      "Bash(npm --prefix web run eval:w4:*)",
+      "Bash(npm --prefix web run -s eval:w4:*)",
+      "Bash(npm run eval:w4:*)",
+      "Bash(npm run -s eval:w4:*)",
+      "Bash(node src/node/eval-w4.ts:*)",
+      "Bash(node web/src/node/eval-w4.ts:*)",
+      "Bash(npm --prefix web run wiki-grant:keygen:*)",
+      "Bash(npm --prefix web run -s wiki-grant:keygen:*)",
+      "Bash(npm run wiki-grant:keygen:*)",
+      "Bash(npm run -s wiki-grant:keygen:*)",
+      "Bash(node src/node/wiki-grant-keygen.ts:*)",
+      "Bash(node web/src/node/wiki-grant-keygen.ts:*)",
+      "Bash(npx wrangler secret put WIKI_GRANT_SIGNING_KEY:*)",
+      "Bash(npx --prefix web wrangler secret put WIKI_GRANT_SIGNING_KEY:*)",
+      "Bash(wrangler secret put WIKI_GRANT_SIGNING_KEY:*)",
+      "Bash(npx wrangler secret put WIKI_RETRIEVAL:*)",
+      "Bash(wrangler secret put WIKI_RETRIEVAL:*)"
     ]
   }
 }

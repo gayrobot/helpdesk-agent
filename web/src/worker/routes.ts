@@ -76,6 +76,13 @@ export interface Env extends OktaSignInEnv {
   DEMO_IDP_REDIRECT_URI?: string;
   DEMO_IDP_CLIENT_SECRET?: string;
   DEMO_IDP_SIGNING_KEY?: string;
+  /** W4 (src/wiki-grant-key.ts): tier 2 reads the Savory Air wiki only when WIKI_RETRIEVAL is
+   * exactly "on". The URL and issuer name are vars; the signing key is the W4-A Worker
+   * secret that Skylar sets (CLAUDE.md). */
+  WIKI_RETRIEVAL?: string;
+  WIKI_RETRIEVE_URL?: string;
+  WIKI_GRANT_ISSUER?: string;
+  WIKI_GRANT_SIGNING_KEY?: string;
 }
 
 /**

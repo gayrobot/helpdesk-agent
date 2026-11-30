@@ -25,13 +25,14 @@ import type { AuditSink } from "./audit.ts";
 import { card, mayApprove, mayRequest, readView } from "./authz.ts";
 import { GrantError, runWithGrant, toolGrant } from "./delegation.ts";
 import { type Directory, isMixedScript, normalize } from "./directory.ts";
-import { type Grant, type Principal, SignIn, TokenError } from "./identity.ts";
+import { DEV_ISSUER, type Grant, type Principal, SignIn, TokenError } from "./identity.ts";
 import { compareCodePoints, pyJsonDumps, pyLen, pyRepr, pyStrip } from "./pycompat.ts";
 import { type Receipt, ReceiptAuthority } from "./receipts.ts";
 import {
   type Args,
   type EscalationStore,
   PolicyDenied,
+  type RetrievalSource,
   type Retriever,
   TOOLS,
   type ToolContext,
@@ -174,6 +175,8 @@ export interface GateOptions {
   audit: AuditSink;
   escalations: EscalationStore;
   retriever: Retriever;
+  /** W4: where `search_runbooks` reads instead of the local runbooks (the wiki). */
+  source?: RetrievalSource | null;
   ticketId: string;
   /**
    * Who filed the ticket, signed in: a verified principal (identity phase I1) plus the
@@ -255,6 +258,15 @@ export class Gate {
         throw new TypeError("every operator must come from the requester's issuer");
       }
     }
+    // W4: a retrieval source vouches for the requester to another service, so it must say
+    // which kind of issuer it uses, and that must be the requester's (a dev issuer never
+    // signs for an Okta requester).
+    if (options.source) {
+      const kind = issuer === DEV_ISSUER ? "dev" : "okta";
+      if (options.source.issuerKind !== kind) {
+        throw new TypeError("the retrieval source's issuer must be the requester's");
+      }
+    }
     this.receipts = new ReceiptAuthority();
     this.principal = options.signIn.principal;
     this.allowedTools = options.allowedTools ?? null;
@@ -264,6 +276,7 @@ export class Gate {
       directory: options.directory,
       escalations: options.escalations,
       retriever: options.retriever,
+      source: options.source ?? null,
       clock: options.clock ?? (() => new Date()),
       nextSeq: (() => {
         let seq = 0;

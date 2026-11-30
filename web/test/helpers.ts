@@ -4,7 +4,7 @@ import { Directory } from "../src/directory.ts";
 import { type Approver, denyAll, Gate, type Proposal } from "../src/governance.ts";
 import { DevIssuer } from "../src/identity.ts";
 import { MemoryEscalations } from "../src/memory.ts";
-import type { Retriever, RunbookHit } from "../src/tools.ts";
+import type { RetrievalSource, Retriever, RunbookHit } from "../src/tools.ts";
 
 export { MemoryEscalations };
 
@@ -52,6 +52,8 @@ export async function makeGate(
     escalations?: MemoryEscalations;
     ticketId?: string;
     retriever?: Retriever;
+    /** W4: a retrieval source instead of the local runbooks. */
+    source?: RetrievalSource;
     /** Who answers approvals; null for none. Defaults to OPERATOR. */
     operator?: string | null;
   } = {},
@@ -68,6 +70,7 @@ export async function makeGate(
     audit,
     escalations,
     retriever: options.retriever ?? new StubRetriever(),
+    ...(options.source ? { source: options.source } : {}),
     ticketId: options.ticketId ?? "T-TEST",
     signIn,
     operator,

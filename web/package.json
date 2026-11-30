@@ -18,6 +18,9 @@
     "eval": "node src/node/eval.ts",
     "audit:verify": "node src/node/audit-verify.ts",
     "demo-idp:keygen": "node src/node/demo-idp-keygen.ts",
+    "wiki-grant:keygen": "node src/node/wiki-grant-keygen.ts",
+    "wiki-grant:public": "node src/node/wiki-grant-public.ts",
+    "eval:w4": "node src/node/eval-w4.ts",
     "dev:worker": "node src/node/dev-worker.ts",
     "build:worker": "wrangler deploy --dry-run --outdir .wrangler/dry-run"
   },
