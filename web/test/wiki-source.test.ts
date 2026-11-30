@@ -179,7 +179,7 @@ describe("the per-call grant", () => {
       assert.deepEqual(c, {
         url: URL_,
         method: "POST",
-        redirect: "error",
+        redirect: "manual", // workerd refuses "error"
         signal: true,
         status: 200,
       });

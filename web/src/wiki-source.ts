@@ -172,7 +172,8 @@ export class WikiSource implements RetrievalSource {
     try {
       res = await this.fetcher(this.url, {
         method: "POST",
-        redirect: "error",
+        // Workers refuse "error"; "manual" returns a 3xx, which the 200 check refuses.
+        redirect: "manual",
         signal,
         headers: {
           Authorization: `Bearer ${token}`,
