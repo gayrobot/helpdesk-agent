@@ -386,7 +386,7 @@ test("okta sign-in: a state is good once, and only for ten minutes", async () =>
 });
 
 test("okta sign-in: Okta's error, a bad code, a failed redemption and a bad token are refused", async () => {
-  const { session, api, okta } = setup();
+  const { session, api, okta, store } = setup();
   const start = async () => {
     const r = await api("POST", "/api/auth/start", { side: "requester", email: JAMIE });
     const url = r.data.authorize_url as string;
@@ -407,12 +407,18 @@ test("okta sign-in: Okta's error, a bad code, a failed redemption and a bad toke
     ok: false,
     reason: "token_failed",
   });
+  // Okta's status and OAuth error code reach the log, so a failed redemption can be diagnosed.
+  assert.equal(store.log.at(-1)?.okta_status, 400);
+  assert.equal(store.log.at(-1)?.okta_error, "invalid_grant");
   okta.setTokenStatus(500);
   s = await start();
   assert.deepEqual(await session.finish(s.state, okta.authorize(s.url, JAMIE), null), {
     ok: false,
     reason: "token_failed",
   });
+  // A reply that isn't an OAuth error: the status alone.
+  assert.equal(store.log.at(-1)?.okta_status, 500);
+  assert.equal(store.log.at(-1)?.okta_error, undefined);
   okta.setTokenStatus(200);
   for (const claims of [
     { cid: "0oaanotherapp0test" },
