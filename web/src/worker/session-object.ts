@@ -37,6 +37,7 @@ import {
 import { Session, type SessionStore, type StoredRun } from "../session.ts";
 import { handleTier3Api, OktaSession, type Tier3Store } from "../tier3.ts";
 import type { EscalationRecord } from "../tools.ts";
+import { type WikiEnv, wikiSourceFromEnv } from "../wiki-grant-key.ts";
 import { BUDGET_NAME } from "./budget-object.ts";
 import type { BudgetRpc } from "./routes.ts";
 import { VISITOR_HEADER } from "./routes.ts";
@@ -146,7 +147,7 @@ export interface SessionTimings {
   runCheckMs?: number;
 }
 
-export interface SessionEnv extends OktaSignInEnv {
+export interface SessionEnv extends OktaSignInEnv, WikiEnv {
   BUDGET: DurableObjectNamespace<BudgetRpc & Rpc.DurableObjectBranded>;
   MODEL_CALLS?: string;
   SITE_HOSTNAME?: string;
@@ -265,12 +266,16 @@ export function sessionObjectClass(
       return this.session;
     }
 
-    private openDevSession(issuer: DevIssuer, kind: IssuerKind): Promise<Session> {
+    private async openDevSession(issuer: DevIssuer, kind: IssuerKind): Promise<Session> {
+      // W4: the Savory Air wiki instead of the bundled runbooks, only with WIKI_RETRIEVAL
+      // exactly "on" (off by default). Grants are signed with the W4-A key (CLAUDE.md).
+      const source = await wikiSourceFromEnv(this.env, (url, init) => fetch(url, init));
       return Session.open({
         issuerKind: kind,
         client: makeClient(),
         store: new DurableStore(this.ctx.storage),
         retriever: bundledAclRetriever(),
+        ...(source ? { source } : {}),
         issuer,
         operators: DEMO_HELPDESK,
         modelOptions: DEMO_MODEL_OPTIONS,
