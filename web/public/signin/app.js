@@ -30,16 +30,14 @@ let turnstileToken = null;
 let timer = null;
 
 // 5b.1: the token exchange probe's record, by shape only (the grant itself is never kept).
+// Every field is shown, false and 0 included: the probe exists to show what Okta did.
+const PROBE_SKIP = new Set(["ts", "event", "side", "persona", "jti", "okta_status", "okta_error"]);
 const probeParts = (rec) => [
-  rec.scope && `scope ${rec.scope}`,
-  rec.result,
-  rec.signature && `signature ${rec.signature}`,
-  rec.claims && `claims ${rec.claims}`,
-  rec.cid !== undefined && `cid ${rec.cid}${rec.cid_is_agent ? " (agent)" : ""}`,
-  rec.scp !== undefined && `scp ${rec.scp}`,
-  rec.act_sub !== undefined && `act ${rec.act_sub ?? "none"}`,
-  rec.lifetime_seconds !== undefined && `lifetime ${rec.lifetime_seconds}s`,
-  rec.verifier && `verifier ${rec.verifier}`,
+  rec.okta_status !== undefined && `Okta HTTP ${rec.okta_status}`,
+  rec.okta_error && `Okta error ${rec.okta_error}`,
+  ...Object.entries(rec)
+    .filter(([k]) => !PROBE_SKIP.has(k))
+    .map(([k, v]) => `${k} ${v === null ? "none" : v}`),
 ];
 
 const setText = (el, v) => { el.textContent = v == null ? "" : String(v); };
@@ -202,7 +200,8 @@ async function showLog() {
   for (const rec of r.data.sign_ins || []) {
     const li = document.createElement("li");
     const parts = [rec.ts, rec.event, rec.side, rec.persona, rec.method, rec.role, rec.reason,
-      rec.okta_status && `Okta HTTP ${rec.okta_status}`, rec.okta_error && `Okta error ${rec.okta_error}`, rec.jti && `jti ${rec.jti}`,
+      rec.event !== "okta_exchange_probe" && rec.okta_status && `Okta HTTP ${rec.okta_status}`,
+      rec.event !== "okta_exchange_probe" && rec.okta_error && `Okta error ${rec.okta_error}`, rec.jti && `jti ${rec.jti}`,
       rec.id_token_idp && `idp ${rec.id_token_idp}`, rec.id_token_amr && `amr ${rec.id_token_amr.join(",")}`,
       ...(rec.event === "okta_exchange_probe" ? probeParts(rec) : [])];
     li.textContent = parts.filter(Boolean).join(" · ");

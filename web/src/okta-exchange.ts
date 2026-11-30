@@ -114,8 +114,10 @@ export async function exchangeForAgent(
         audience: config.audience,
       }).toString(),
     });
-  } catch {
-    throw new ExchangeRefused({ okta_status: 0 });
+  } catch (exc) {
+    // The fetch itself threw (#56 was this): name the error if it's a plain identifier.
+    const name = exc instanceof Error && /^[A-Za-z]{1,40}$/.test(exc.name) ? exc.name : "Error";
+    throw new ExchangeRefused({ problem: "fetch_failed", error_name: name });
   }
   const text = await res.text().catch(() => "");
   if (!res.ok) {

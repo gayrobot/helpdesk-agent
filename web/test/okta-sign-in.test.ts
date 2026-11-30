@@ -697,3 +697,20 @@ test("exchange probe: a grant from the wrong client or with two scopes is report
   assert.equal(probe?.scp, "runbooks:read directory:read");
   assert.equal(probe?.verifier, "wrong scope");
 });
+
+test("exchange probe: a fetch that throws is reported by name, not as a bare refusal", async () => {
+  const { signIn, store } = setup({
+    exchange: EXCHANGE,
+    wrap: (okta) =>
+      (async (input: string, init?: RequestInit) => {
+        const form = new URLSearchParams(String(init?.body ?? ""));
+        if (form.get("grant_type") === TOKEN_EXCHANGE_GRANT) throw new TypeError("refused");
+        return okta.fetch(input, init);
+      }) as unknown as typeof fetch,
+  });
+  assert.equal((await signIn("requester", JAMIE)).result.ok, true);
+  const [probe] = probes(store.log);
+  assert.equal(probe?.result, "refused");
+  assert.equal(probe?.problem, "fetch_failed");
+  assert.equal(probe?.error_name, "TypeError");
+});
