@@ -2,7 +2,7 @@
  * `npm run eval:w4 -- [--reps N] [--cap-usd X] [--case ID]... [--dry-run]`
  *
  * The W4 live run (savory-wiki docs/w4-runbook.md, part 3). Skylar runs it, only through
- * `op run --env-file=.env.tpl -- npm --prefix web run eval:w4`. Claude Code never does: it
+ * `op run --env-file=.env.w4.tpl -- npm --prefix web run eval:w4`. Claude Code never does: it
  * calls the paid API and signs wiki grants with the W4-A key.
  *
  * From the environment (op run): ANTHROPIC_API_KEY (read by the SDK only),

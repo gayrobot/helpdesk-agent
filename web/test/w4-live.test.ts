@@ -492,3 +492,16 @@ describe("the CLI", () => {
     }
   });
 });
+
+test(".env.w4.tpl holds only 1Password references, and is committed", () => {
+  const top = new URL("../../", import.meta.url);
+  const lines = readFileSync(new URL(".env.w4.tpl", top), "utf8")
+    .split("\n")
+    .filter((l) => l.trim() && !l.startsWith("#"));
+  assert.deepEqual(
+    lines.map((l) => l.split("=")[0]),
+    ["ANTHROPIC_API_KEY", "WIKI_GRANT_SIGNING_KEY", "WIKI_READONLY_TOKEN"],
+  );
+  for (const l of lines) assert.match(l, /^[A-Z_]+=op:\/\/[^\s]/);
+  assert.match(readFileSync(new URL(".gitignore", top), "utf8"), /^!\.env\.w4\.tpl$/m);
+});
