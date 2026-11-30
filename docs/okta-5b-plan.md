@@ -1,6 +1,6 @@
 # Plan: tickets in an Okta session (step 5b)
 
-Written 2026-11-29 for Skylar (@gayrobot), checked against `main` at `3dff9a1`. Draft for sign-off: nothing here is built yet. Step 5 of `docs/okta-demo-sign-in-plan.md` was split. 5a (sign-in, #52) is live, and Jamie's first sign-in worked on 2026-11-29. This is 5b.
+Written 2026-11-29 for Skylar (@gayrobot), checked against `main` at `3dff9a1`. Draft for sign-off: nothing here is built yet. Item 2 (token lifetime) is decided; the rest are open. Step 5 of `docs/okta-demo-sign-in-plan.md` was split. 5a (sign-in, #52) is live, and Jamie's first sign-in worked on 2026-11-29. This is 5b.
 
 ## What 5b adds
 
@@ -34,7 +34,7 @@ A ticket filed 3 minutes after sign-in, with a 3-minute approval wait, fails.
 
 **Options:**
 
-- **A. Two policy rules: sign-in tokens 15 minutes, exchanged grants 5 minutes (recommended).** This needs one Okta policy rule per grant type, each with its own lifetime. 15 minutes matches the dev issuer's subject tokens (`SUBJECT_TOKEN_SECONDS`). Grants stay at Okta's minimum, single use through the replay cache. The Worker then needs two maximums instead of one `OKTA_TOKEN_MAX_SECONDS`: `OKTA_SUBJECT_MAX_SECONDS` and `OKTA_GRANT_MAX_SECONDS`. *To confirm in the probe:* that Okta applies the token-exchange rule's lifetime to the exchanged tokens. Okta matches a rule by grant type, and the docs suggest it works this way, but it hasn't been seen.
+- **A. Two policy rules: sign-in tokens 15 minutes, exchanged grants 5 minutes. Chosen by Skylar on 2026-11-29.** This needs one Okta policy rule per grant type, each with its own lifetime. 15 minutes matches the dev issuer's subject tokens (`SUBJECT_TOKEN_SECONDS`). Grants stay at Okta's minimum, single use through the replay cache. The Worker then needs two maximums instead of one `OKTA_TOKEN_MAX_SECONDS`: `OKTA_SUBJECT_MAX_SECONDS` and `OKTA_GRANT_MAX_SECONDS`. *To confirm in the probe:* that Okta applies the token-exchange rule's lifetime to the exchanged tokens. Okta matches a rule by grant type, and the docs suggest it works this way, but it hasn't been seen.
 - **B. One rule at 15 minutes for both.** Simpler, but every delegated grant then lives 15 minutes. That's three times the dev issuer's 60 seconds, against a design that wants grants short.
 - **C. Keep 5 minutes and fail closed.** No Okta change, but most tickets with an approval would hit the expiry. Not a good demo.
 
@@ -67,7 +67,7 @@ New Okta-facing fetches are checked against the Workers runtime, not just Node: 
 ## Sign-off items
 
 1. **Plan shape:** probe first, then policy, Okta runs, and the page, each phase verified before the next.
-2. **Token lifetime:** option A (sign-in tokens 15 minutes, grants 5 minutes), B or C. Or a different sign-in lifetime than 15 minutes.
+2. **Token lifetime: decided 2026-11-29, option A** (sign-in tokens 15 minutes, grants 5 minutes). If the probe shows Okta doesn't apply a separate lifetime per grant type, this comes back for a decision.
 3. **Agent client authentication:** a client secret (recommended), not `private_key_jwt`. `private_key_jwt` would be a second long-lived signing key in the Worker, which CLAUDE.md reserves for Skylar's decision. Okta's exchange guide shows a client secret over HTTP Basic.
 4. **If Okta's grant has no `act` claim:** accept `cid` plus the token-exchange grant as proof of the agent, or stop and look for another way. The first weakens what a grant proves, and the doc would say so.
 5. **The secret's name:** `OKTA_AGENT_CLIENT_SECRET`, set only by Skylar.
