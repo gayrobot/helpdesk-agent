@@ -209,6 +209,11 @@ export class Session {
     if ((options.issuerKind ?? "dev") !== "dev") {
       throw new Error("Okta sessions are not wired yet; this session can't open");
     }
+    // W4: a retrieval source that vouches for the requester must use this session's kind
+    // of issuer (a dev issuer never signs for an Okta session).
+    if (options.source?.issuerKind && options.source.issuerKind !== (options.issuerKind ?? "dev")) {
+      throw new Error("the retrieval source's issuer doesn't match this session's");
+    }
     this.opts = {
       clock: () => new Date(),
       now: () => performance.now(),

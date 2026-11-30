@@ -78,6 +78,10 @@ export interface RetrievalRequest {
  */
 export interface RetrievalSource {
   readonly name: string;
+  /** For a source that asks another service for the requester: which kind of issuer vouches
+   * for them. A session refuses a source whose kind isn't its own, so a dev issuer never
+   * signs for an Okta session (CLAUDE.md). Unset for the local runbooks. */
+  readonly issuerKind?: "dev" | "okta";
   search(request: RetrievalRequest): Promise<RunbookHit[]>;
 }
 

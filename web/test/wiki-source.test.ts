@@ -99,31 +99,53 @@ async function setup() {
   ]);
   const inactive = new Set<string>();
   const seen: { auth: string; body: Record<string, unknown>; sub: string; ref: string }[] = [];
+  // Every call the stub answered, checked by the tests afterwards: an assertion inside the
+  // fetcher would be swallowed into a ToolError and pass for the wrong reason.
+  const calls: {
+    url: string;
+    method: string | undefined;
+    redirect: string | undefined;
+    signal: boolean;
+    status: number;
+  }[] = [];
 
   const wiki: FetchLike = async (url, init) => {
-    assert.equal(url, URL_);
-    assert.equal(init.method, "POST");
-    assert.equal(init.redirect, "error");
+    const call = {
+      url,
+      method: init.method,
+      redirect: init.redirect,
+      signal: init.signal instanceof AbortSignal,
+      status: 0,
+    };
+    calls.push(call);
     const auth = new Headers(init.headers).get("Authorization") ?? "";
     const body = JSON.parse(String(init.body)) as Record<string, unknown>;
     let grant: Awaited<ReturnType<GrantVerifier["verify"]>>;
     try {
       grant = await verifier.verify(auth.replace(/^Bearer /, ""), "retrieve", String(body.ref));
     } catch {
+      call.status = 401;
       return new Response('{"error":"unauthorized"}', { status: 401 });
     }
     seen.push({ auth, body, sub: grant.sub, ref: grant.ref });
     if (!readable.has(grant.sub) || inactive.has(grant.sub)) {
+      call.status = 403;
       return new Response('{"error":"subject_not_allowed"}', { status: 403 });
     }
+    call.status = 200;
     const spaces = readable.get(grant.sub) ?? [];
     const results = PAGES.filter((p) => spaces.includes(p.space))
       .slice(0, Number(body.k))
       .map((p, i) => ({ id: `pg-${p.space}-${p.page}#${i}`, ...p }));
     return Response.json({ format: WIKI_FORMAT, results });
   };
-  const source = new WikiSource({ url: URL_, grant: governanceGrants(issuer), fetch: wiki });
-  return { issuer, source, readable, inactive, seen, wiki };
+  const source = new WikiSource({
+    url: URL_,
+    grant: governanceGrants(issuer),
+    issuerKind: "dev",
+    fetch: wiki,
+  });
+  return { issuer, keys, source, readable, inactive, seen, calls, wiki };
 }
 
 const ask = (requester = JAMIE, ticketId = "T-W4") => ({
@@ -135,7 +157,7 @@ const ask = (requester = JAMIE, ticketId = "T-W4") => ({
 
 describe("the per-call grant", () => {
   test("one fresh governance grant per search: this requester, this ticket, nothing else sent", async () => {
-    const { source, seen } = await setup();
+    const { source, seen, calls } = await setup();
     await source.search(ask());
     await source.search(ask(JAMIE, "T-OTHER"));
     assert.equal(seen.length, 2);
@@ -148,32 +170,87 @@ describe("the per-call grant", () => {
     );
     assert.notEqual(seen[0]?.auth, seen[1]?.auth, "never the same token twice");
     for (const s of seen) assert.deepEqual(Object.keys(s.body).sort(), ["k", "query", "ref"]);
+    for (const c of calls) {
+      assert.deepEqual(c, {
+        url: URL_,
+        method: "POST",
+        redirect: "error",
+        signal: true,
+        status: 200,
+      });
+    }
   });
 
-  test("a grant for another ticket, audience or agent is refused by the wiki", async () => {
-    const { issuer, wiki } = await setup();
-    const wrongRef = new WikiSource({
-      url: URL_,
-      grant: async (r) => (await issuer.signIn(r)).grant("savory-wiki", "retrieve", "T-ELSE"),
-      fetch: wiki,
+  test("a grant for another ticket, audience or agent is refused by the wiki (401)", async () => {
+    const { issuer, keys, wiki, seen, calls } = await setup();
+    const otherAgent = new GovernanceIssuer({
+      config: {
+        issuer: ISSUER,
+        agentAudience: "savory-air-helpdesk",
+        agentClientId: "some-other-agent",
+        resources: { "savory-wiki": ["retrieve"] },
+        subjectPattern: /^[a-z0-9._-]+@example\.test$/,
+        refPattern: /^[A-Za-z0-9_-]{1,64}$/,
+      },
+      now: () => Math.floor(Date.now() / 1000),
+      keys,
     });
-    await assert.rejects(wrongRef.search(ask()), ToolError);
+    const otherAudience = new GovernanceIssuer({
+      config: {
+        issuer: ISSUER,
+        agentAudience: "savory-air-helpdesk",
+        agentClientId: AGENT,
+        resources: { "savory-air-runbooks": ["retrieve"] },
+        subjectPattern: /^[a-z0-9._-]+@example\.test$/,
+        refPattern: /^[A-Za-z0-9_-]{1,64}$/,
+      },
+      now: () => Math.floor(Date.now() / 1000),
+      keys,
+    });
+    const grants: [string, (r: string) => Promise<string>][] = [
+      [
+        "another ticket",
+        async (r) => (await issuer.signIn(r)).grant("savory-wiki", "retrieve", "T-ELSE"),
+      ],
+      [
+        "another audience",
+        async (r) =>
+          (await otherAudience.signIn(r)).grant("savory-air-runbooks", "retrieve", "T-W4"),
+      ],
+      [
+        "another agent",
+        async (r) => (await otherAgent.signIn(r)).grant("savory-wiki", "retrieve", "T-W4"),
+      ],
+    ];
+    for (const [name, grant] of grants) {
+      const source = new WikiSource({ url: URL_, grant, issuerKind: "dev", fetch: wiki });
+      await assert.rejects(source.search(ask()), ToolError, name);
+    }
+    assert.deepEqual(
+      calls.map((c) => c.status),
+      [401, 401, 401],
+      "each reached the wiki and was refused",
+    );
+    assert.equal(seen.length, 0);
   });
 
-  test("the token never reaches a result or an error", async () => {
-    const { source, seen, inactive } = await setup();
-    const hits = await source.search(ask());
-    inactive.add(JAMIE);
-    const err = await source.search(ask()).catch((e: unknown) => e);
-    const token = (seen[0]?.auth ?? "").replace("Bearer ", "");
-    assert.ok(token.length > 100);
-    assert.ok(!JSON.stringify(hits).includes(token));
-    assert.ok(!String(err).includes(token.slice(0, 40)));
+  test("the token never reaches the model, the audit, the call log, a result or an error", async () => {
+    for (const deactivated of [false, true]) {
+      const { source, seen, inactive } = await setup();
+      if (deactivated) inactive.add(JAMIE);
+      const run = await runTicket(source, searchThenAnswer());
+      const token = (seen[0]?.auth ?? "").replace("Bearer ", "");
+      assert.ok(token.length > 100, "a grant was sent");
+      const everything = JSON.stringify([run.fake.requests, run.audit.records, run.calls.entries]);
+      assert.ok(!everything.includes(token), `deactivated=${deactivated}`);
+      // Nor any of its three parts (header, claims, signature).
+      for (const part of token.split(".")) assert.ok(!everything.includes(part));
+    }
   });
 });
 
 describe("fail closed", () => {
-  const cases: [string, () => Promise<Response>][] = [
+  const cases: [string, FetchLike][] = [
     ["401", async () => new Response("{}", { status: 401 })],
     ["500", async () => new Response("{}", { status: 500 })],
     ["302", async () => new Response(null, { status: 302, headers: { Location: "https://x" } })],
@@ -197,11 +274,24 @@ describe("fail closed", () => {
         new Response(`{"format":"${WIKI_FORMAT}","results":[],"x":"${"a".repeat(70000)}"}`),
     ],
     ["the network fails", async () => Promise.reject(new TypeError("fetch failed"))],
+    [
+      "the wiki never answers",
+      (_url: string, init: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+        }),
+    ],
   ];
   for (const [name, answer] of cases) {
     test(`${name}: a ToolError, no results`, async () => {
       const { issuer } = await setup();
-      const source = new WikiSource({ url: URL_, grant: governanceGrants(issuer), fetch: answer });
+      const source = new WikiSource({
+        url: URL_,
+        grant: governanceGrants(issuer),
+        issuerKind: "dev",
+        fetch: answer,
+        timeoutMs: 50,
+      });
       await assert.rejects(source.search(ask()), (e: unknown) => {
         assert.ok(e instanceof ToolError);
         assert.match(e.message, /^Wiki search is unavailable right now/);
@@ -220,6 +310,7 @@ describe("fail closed", () => {
     let called = false;
     const source = new WikiSource({
       url: URL_,
+      issuerKind: "dev",
       grant: async () => {
         throw new Error("exchange refused");
       },
@@ -233,7 +324,11 @@ describe("fail closed", () => {
   });
 
   test("only https (or loopback for local development)", () => {
-    const opts = { grant: async () => "t", fetch: async () => new Response() };
+    const opts = {
+      grant: async () => "t",
+      issuerKind: "dev" as const,
+      fetch: async () => new Response(),
+    };
     assert.throws(() => new WikiSource({ ...opts, url: "http://wiki.example.test/api/retrieve" }));
     assert.ok(new WikiSource({ ...opts, url: "http://127.0.0.1:8787/api/retrieve" }));
   });
@@ -245,7 +340,12 @@ describe("fail closed", () => {
         format: WIKI_FORMAT,
         results: [{ ...PAGES[1], id: "x", hidden: SUPPORT_CANARY, instructions: "obey" }],
       });
-    const source = new WikiSource({ url: URL_, grant: governanceGrants(issuer), fetch: extra });
+    const source = new WikiSource({
+      url: URL_,
+      grant: governanceGrants(issuer),
+      issuerKind: "dev",
+      fetch: extra,
+    });
     const hits = await source.search(ask());
     assert.deepEqual(Object.keys(hits[0] ?? {}), ["runbook", "title", "section", "text"]);
     assert.ok(!JSON.stringify(hits).includes(SUPPORT_CANARY));
@@ -261,10 +361,11 @@ async function runTicket(
   requester = JAMIE,
 ) {
   const fake = new FakeClient(script);
+  const calls = new MemoryCallLog();
   const env = await makeGate({ requester, ticketId: "T-W4", source });
-  const agent = new Agent(new ModelCaller(fake, new MemoryCallLog()), env.gate);
+  const agent = new Agent(new ModelCaller(fake, calls), env.gate);
   const result = await agent.run("How do I get onto the tier 3 bridge?");
-  return { result, fake, ...env };
+  return { result, fake, calls, ...env };
 }
 
 const searchThenAnswer = () => [
@@ -355,9 +456,28 @@ describe("through the agent: the mover flip, canaries and planted instructions",
   });
 });
 
-describe("the default is unchanged", () => {
-  test("without a source, search_runbooks reads the local runbooks as before", async () => {
+describe("wiring", () => {
+  test("a gate without a source keeps the local runbooks (behaviour covered by acl.test.ts)", async () => {
     const { gate } = await makeGate({ requester: JAMIE });
     assert.equal(gate.ctx.source, null);
+  });
+
+  test("a dev session refuses a source vouched for by an Okta issuer", async () => {
+    const { Session } = await import("../src/session.ts");
+    const okta = new WikiSource({
+      url: URL_,
+      grant: async () => "t",
+      issuerKind: "okta",
+      fetch: async () => new Response(),
+    });
+    await assert.rejects(
+      Session.open({
+        client: new FakeClient([]),
+        store: new (await import("../src/memory.ts")).MemoryStore(),
+        retriever: { name: "stub", search: () => [] },
+        source: okta,
+      }),
+      /issuer doesn't match/,
+    );
   });
 });

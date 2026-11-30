@@ -33,6 +33,10 @@ export const WIKI_AUDIENCE = "savory-wiki";
 export const WIKI_SCOPE = "retrieve";
 export const WIKI_FORMAT = "savory-wiki.retrieve.v1";
 const MAX_RESPONSE_BYTES = 64 * 1024;
+/** The wiki refuses longer questions; the tool schema caps them at 300 already. */
+const MAX_QUERY_CHARS = 500;
+/** How long a search may wait for the wiki before the ticket moves on without it. */
+export const WIKI_TIMEOUT_MS = 10_000;
 const MAX_FIELD = { id: 128, space: 64, page: 64, title: 200, section: 200, text: 8000 } as const;
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const TICKET = /^[A-Za-z0-9_-]{1,64}$/;
@@ -46,13 +50,49 @@ export interface WikiSourceOptions {
   /** The wiki's retrieve endpoint, e.g. https://wiki.damiano.dev/api/retrieve. */
   url: string;
   grant: WikiGrant;
+  /** Which kind of issuer `grant` uses; a session refuses a mismatch. */
+  issuerKind: "dev" | "okta";
   fetch: FetchLike;
+  timeoutMs?: number;
 }
 
-/** Grants from a demo-agent-governance issuer: sign the requester in, exchange for one call. */
+/**
+ * Grants from a demo-agent-governance dev issuer: sign the requester in, exchange for one
+ * call. The dev issuer vouches for whatever `requester` the harness passes (the gate's
+ * verified principal), so it is `issuerKind: "dev"` only, and a session refuses it unless
+ * the session itself is dev. Exchanging the session's own subject token instead waits on
+ * the governance switch-over and Skylar's decision on the live issuer (savory-wiki W4-A).
+ */
 export function governanceGrants(issuer: GovernanceIssuer): WikiGrant {
   return async (requester, ticketId) =>
     (await issuer.signIn(requester)).grant(WIKI_AUDIENCE, WIKI_SCOPE, ticketId);
+}
+
+/** The body as text, or null past the byte cap (reads no further than the cap). */
+async function cappedText(res: Response): Promise<string | null> {
+  const declared = Number(res.headers.get("Content-Length") ?? "0");
+  if (!Number.isFinite(declared) || declared > MAX_RESPONSE_BYTES) return null;
+  if (!res.body) return "";
+  const reader = res.body.getReader();
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_RESPONSE_BYTES) {
+      await reader.cancel();
+      return null;
+    }
+    parts.push(value);
+  }
+  const all = new Uint8Array(size);
+  let at = 0;
+  for (const part of parts) {
+    all.set(part, at);
+    at += part.byteLength;
+  }
+  return new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(all);
 }
 
 const UNAVAILABLE = "Wiki search is unavailable right now. Escalate if the answer is needed.";
@@ -80,9 +120,11 @@ function hitFrom(value: unknown): RunbookHit {
 
 export class WikiSource implements RetrievalSource {
   readonly name = "savory-wiki";
+  readonly issuerKind: "dev" | "okta";
   private readonly url: string;
   private readonly grant: WikiGrant;
   private readonly fetcher: FetchLike;
+  private readonly timeoutMs: number;
 
   constructor(options: WikiSourceOptions) {
     const url = new URL(options.url);
@@ -91,11 +133,14 @@ export class WikiSource implements RetrievalSource {
     }
     this.url = url.href;
     this.grant = options.grant;
+    this.issuerKind = options.issuerKind;
     this.fetcher = options.fetch;
+    this.timeoutMs = options.timeoutMs ?? WIKI_TIMEOUT_MS;
   }
 
   async search({ query, k, requester, ticketId }: RetrievalRequest): Promise<RunbookHit[]> {
-    if (!TICKET.test(ticketId)) throw new ToolError(UNAVAILABLE);
+    if (!TICKET.test(ticketId) || query.length > MAX_QUERY_CHARS) throw new ToolError(UNAVAILABLE);
+    const signal = AbortSignal.timeout(this.timeoutMs);
     let token: string;
     try {
       token = await this.grant(requester, ticketId);
@@ -107,6 +152,7 @@ export class WikiSource implements RetrievalSource {
       res = await this.fetcher(this.url, {
         method: "POST",
         redirect: "error",
+        signal,
         headers: {
           Authorization: `Bearer ${token}`,
           "Content-Type": "application/json",
@@ -121,8 +167,9 @@ export class WikiSource implements RetrievalSource {
     if (res.status !== 200) throw new ToolError(UNAVAILABLE);
     let body: unknown;
     try {
-      const text = await res.text();
-      if (text.length > MAX_RESPONSE_BYTES) throw new Error();
+      // The timeout covers reading the body too: the signal aborts the stream.
+      const text = await cappedText(res);
+      if (text === null) throw new Error();
       body = JSON.parse(text);
     } catch {
       throw new ToolError(UNAVAILABLE);
