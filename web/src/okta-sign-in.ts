@@ -227,10 +227,28 @@ export async function beginSignIn(
 /** A refusal at the callback; `code` is a fixed word the page explains, never Okta's text. */
 export class SignInRefused extends Error {
   readonly code: string;
-  constructor(code: string) {
+  /** Extra fields for the sign-in log: fixed words and numbers only, never Okta's text. */
+  readonly detail: Record<string, string | number>;
+  constructor(code: string, detail: Record<string, string | number> = {}) {
     super(code);
     this.code = code;
+    this.detail = detail;
   }
+}
+
+/** OAuth error codes are short fixed words (RFC 6749 §5.2); anything else isn't logged. */
+const OAUTH_ERROR = /^[a-z_]{1,64}$/;
+
+/** Okta's HTTP status and OAuth `error` code from a failed token reply, for the log. */
+function tokenFailure(status: number, text: string): Record<string, string | number> {
+  const detail: Record<string, string | number> = { okta_status: status };
+  try {
+    const error = (JSON.parse(text) as { error?: unknown } | null)?.error;
+    if (typeof error === "string" && OAUTH_ERROR.test(error)) detail.okta_error = error;
+  } catch {
+    // Not JSON: the status alone.
+  }
+  return detail;
 }
 
 export interface VerifiedSignIn {
@@ -295,6 +313,7 @@ export async function finishSignIn(
 ): Promise<VerifiedSignIn> {
   if (typeof code !== "string" || !CODE_PATTERN.test(code)) throw new SignInRefused("bad_code");
   let body: unknown;
+  let failure: Record<string, string | number> = {};
   try {
     const res = await deps.fetch(`${oktaIssuer(config.issuer)}/v1/token`, {
       method: "POST",
@@ -312,10 +331,14 @@ export async function finishSignIn(
       }).toString(),
     });
     const text = await res.text();
-    if (!res.ok || text.length > MAX_TOKEN_RESPONSE_BYTES) throw new Error();
+    if (text.length > MAX_TOKEN_RESPONSE_BYTES) throw new Error();
+    if (!res.ok) {
+      failure = tokenFailure(res.status, text);
+      throw new Error();
+    }
     body = JSON.parse(text);
   } catch {
-    throw new SignInRefused("token_failed");
+    throw new SignInRefused("token_failed", failure);
   }
   const token = (body as { access_token?: unknown } | null)?.access_token;
   if (typeof token !== "string" || !token || token.length > 8192) {

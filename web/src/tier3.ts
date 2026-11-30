@@ -147,7 +147,7 @@ export class OktaSession {
         now: this.deps.now,
       });
     } catch (exc) {
-      if (exc instanceof SignInRefused) return refuse(exc.code);
+      if (exc instanceof SignInRefused) return refuse(exc.code, exc.detail);
       return refuse("token_failed");
     }
     let role: Role = "requester";
