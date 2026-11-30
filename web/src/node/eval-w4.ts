@@ -28,6 +28,7 @@ import type { FetchLike } from "../wiki-source.ts";
 const REPO = new URL("../../../", import.meta.url);
 export const WIKI = "https://wiki.damiano.dev";
 export const GRANT_ISSUER = "https://hddemo.damiano.dev/wiki-grants";
+const SKEW_MS = 120_000;
 
 export interface EvalW4Deps {
   clientFactory?: () => MessagesClient | Promise<MessagesClient>;
@@ -94,7 +95,11 @@ async function pollMembership(
   const deadline = now().getTime() + pollMs;
   let after = 0;
   while (now().getTime() <= deadline) {
-    const page = (await get(`/api/readonly/audit?since=${since.getTime() - 1}&after=${after}`)) as {
+    // Two minutes of slack for this Mac's clock against the wiki's: only Jamie's Support
+    // removal and Warehouse addition are matched, so the slack can't pick up anything else.
+    const page = (await get(
+      `/api/readonly/audit?since=${since.getTime() - SKEW_MS}&after=${after}`,
+    )) as {
       events: (AuditEvent & { id: number })[];
     };
     for (const e of page.events) {
@@ -186,6 +191,7 @@ export async function main(argv: string[], deps: EvalW4Deps = {}): Promise<numbe
       );
       return { askedAt, appliedAt: now() };
     },
+    // A failure here is reported as "not seen", so the paid "before" results are still written.
     membershipTimes: (since) =>
       pollMembership(
         WIKI,
@@ -195,7 +201,12 @@ export async function main(argv: string[], deps: EvalW4Deps = {}): Promise<numbe
         deps.pollMs ?? 5 * 60_000,
         sleep,
         now,
-      ),
+      ).catch((exc: unknown) => {
+        out.write(
+          `Couldn't read the wiki's audit: ${exc instanceof Error ? exc.message : "error"}\n`,
+        );
+        return { removedAt: null, addedAt: null };
+      }),
   });
   const file = `evals/results/w4-${stamp(now())}.json`;
   mkdirSync(at("evals/results"), { recursive: true });
