@@ -25,7 +25,7 @@ import type { AuditSink } from "./audit.ts";
 import { card, mayApprove, mayRequest, readView } from "./authz.ts";
 import { GrantError, runWithGrant, toolGrant } from "./delegation.ts";
 import { type Directory, isMixedScript, normalize } from "./directory.ts";
-import { type Grant, type Principal, SignIn, TokenError } from "./identity.ts";
+import { DEV_ISSUER, type Grant, type Principal, SignIn, TokenError } from "./identity.ts";
 import { compareCodePoints, pyJsonDumps, pyLen, pyRepr, pyStrip } from "./pycompat.ts";
 import { type Receipt, ReceiptAuthority } from "./receipts.ts";
 import {
@@ -256,6 +256,15 @@ export class Gate {
     for (const o of [this.operator, ...(this.operators ?? [])]) {
       if (o && o.principal.issuer !== issuer) {
         throw new TypeError("every operator must come from the requester's issuer");
+      }
+    }
+    // W4: a retrieval source vouches for the requester to another service, so it must say
+    // which kind of issuer it uses, and that must be the requester's (a dev issuer never
+    // signs for an Okta requester).
+    if (options.source) {
+      const kind = issuer === DEV_ISSUER ? "dev" : "okta";
+      if (options.source.issuerKind !== kind) {
+        throw new TypeError("the retrieval source's issuer must be the requester's");
       }
     }
     this.receipts = new ReceiptAuthority();

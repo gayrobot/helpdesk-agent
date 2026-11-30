@@ -41,8 +41,18 @@ const MAX_FIELD = { id: 128, space: 64, page: 64, title: 200, section: 200, text
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const TICKET = /^[A-Za-z0-9_-]{1,64}$/;
 
-/** A fresh per-call token for this requester and ticket. */
-export type WikiGrant = (requester: string, ticketId: string) => Promise<string>;
+/** A fresh per-call token for this requester and ticket, labelled with the kind of issuer
+ * that signs it. The label travels with the function, so a source can't claim another. */
+export type WikiGrant = ((requester: string, ticketId: string) => Promise<string>) & {
+  readonly issuerKind: "dev" | "okta";
+};
+
+export function wikiGrant(
+  issuerKind: "dev" | "okta",
+  grant: (requester: string, ticketId: string) => Promise<string>,
+): WikiGrant {
+  return Object.freeze(Object.assign((r: string, t: string) => grant(r, t), { issuerKind }));
+}
 
 export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -50,8 +60,6 @@ export interface WikiSourceOptions {
   /** The wiki's retrieve endpoint, e.g. https://wiki.damiano.dev/api/retrieve. */
   url: string;
   grant: WikiGrant;
-  /** Which kind of issuer `grant` uses; a session refuses a mismatch. */
-  issuerKind: "dev" | "okta";
   fetch: FetchLike;
   timeoutMs?: number;
 }
@@ -64,8 +72,18 @@ export interface WikiSourceOptions {
  * the governance switch-over and Skylar's decision on the live issuer (savory-wiki W4-A).
  */
 export function governanceGrants(issuer: GovernanceIssuer): WikiGrant {
-  return async (requester, ticketId) =>
-    (await issuer.signIn(requester)).grant(WIKI_AUDIENCE, WIKI_SCOPE, ticketId);
+  return wikiGrant("dev", async (requester, ticketId) =>
+    (await issuer.signIn(requester)).grant(WIKI_AUDIENCE, WIKI_SCOPE, ticketId),
+  );
+}
+
+/** Rejects when `signal` aborts, so a hanging step can't outlive the timeout. */
+function until<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    if (signal.aborted) return reject(signal.reason);
+    signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    work.then(resolve, reject);
+  });
 }
 
 /** The body as text, or null past the byte cap (reads no further than the cap). */
@@ -133,7 +151,10 @@ export class WikiSource implements RetrievalSource {
     }
     this.url = url.href;
     this.grant = options.grant;
-    this.issuerKind = options.issuerKind;
+    if (options.grant.issuerKind !== "dev" && options.grant.issuerKind !== "okta") {
+      throw new Error("a wiki grant must say which kind of issuer signs it");
+    }
+    this.issuerKind = options.grant.issuerKind;
     this.fetcher = options.fetch;
     this.timeoutMs = options.timeoutMs ?? WIKI_TIMEOUT_MS;
   }
@@ -143,7 +164,7 @@ export class WikiSource implements RetrievalSource {
     const signal = AbortSignal.timeout(this.timeoutMs);
     let token: string;
     try {
-      token = await this.grant(requester, ticketId);
+      token = await until(this.grant(requester, ticketId), signal);
     } catch {
       throw new ToolError(UNAVAILABLE);
     }

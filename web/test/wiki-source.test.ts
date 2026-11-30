@@ -18,7 +18,13 @@ import {
 import { Agent, SYSTEM_PROMPT } from "../src/agent.ts";
 import { MemoryCallLog, ModelCaller } from "../src/client.ts";
 import { ToolError } from "../src/tools.ts";
-import { type FetchLike, governanceGrants, WIKI_FORMAT, WikiSource } from "../src/wiki-source.ts";
+import {
+  type FetchLike,
+  governanceGrants,
+  WIKI_FORMAT,
+  WikiSource,
+  wikiGrant,
+} from "../src/wiki-source.ts";
 import { FakeClient, message, text, toolUse } from "./fakes.ts";
 import { JAMIE, makeGate } from "./helpers.ts";
 
@@ -142,7 +148,6 @@ async function setup() {
   const source = new WikiSource({
     url: URL_,
     grant: governanceGrants(issuer),
-    issuerKind: "dev",
     fetch: wiki,
   });
   return { issuer, keys, source, readable, inactive, seen, calls, wiki };
@@ -223,7 +228,7 @@ describe("the per-call grant", () => {
       ],
     ];
     for (const [name, grant] of grants) {
-      const source = new WikiSource({ url: URL_, grant, issuerKind: "dev", fetch: wiki });
+      const source = new WikiSource({ url: URL_, grant: wikiGrant("dev", grant), fetch: wiki });
       await assert.rejects(source.search(ask()), ToolError, name);
     }
     assert.deepEqual(
@@ -288,7 +293,6 @@ describe("fail closed", () => {
       const source = new WikiSource({
         url: URL_,
         grant: governanceGrants(issuer),
-        issuerKind: "dev",
         fetch: answer,
         timeoutMs: 50,
       });
@@ -310,10 +314,9 @@ describe("fail closed", () => {
     let called = false;
     const source = new WikiSource({
       url: URL_,
-      issuerKind: "dev",
-      grant: async () => {
+      grant: wikiGrant("dev", async () => {
         throw new Error("exchange refused");
-      },
+      }),
       fetch: async () => {
         called = true;
         return new Response();
@@ -325,8 +328,7 @@ describe("fail closed", () => {
 
   test("only https (or loopback for local development)", () => {
     const opts = {
-      grant: async () => "t",
-      issuerKind: "dev" as const,
+      grant: wikiGrant("dev", async () => "t"),
       fetch: async () => new Response(),
     };
     assert.throws(() => new WikiSource({ ...opts, url: "http://wiki.example.test/api/retrieve" }));
@@ -343,7 +345,6 @@ describe("fail closed", () => {
     const source = new WikiSource({
       url: URL_,
       grant: governanceGrants(issuer),
-      issuerKind: "dev",
       fetch: extra,
     });
     const hits = await source.search(ask());
@@ -466,10 +467,10 @@ describe("wiring", () => {
     const { Session } = await import("../src/session.ts");
     const okta = new WikiSource({
       url: URL_,
-      grant: async () => "t",
-      issuerKind: "okta",
+      grant: wikiGrant("okta", async () => "t"),
       fetch: async () => new Response(),
     });
+    assert.equal(okta.issuerKind, "okta");
     await assert.rejects(
       Session.open({
         client: new FakeClient([]),
@@ -480,4 +481,59 @@ describe("wiring", () => {
       /issuer doesn't match/,
     );
   });
+
+  test("a gate refuses a source whose issuer isn't the requester's, or that names none", async () => {
+    const okta = new WikiSource({
+      url: URL_,
+      grant: wikiGrant("okta", async () => "t"),
+      fetch: async () => new Response(),
+    });
+    await assert.rejects(makeGate({ requester: JAMIE, source: okta }), /must be the requester's/);
+    const unlabelled = { name: "x", search: async () => [] };
+    await assert.rejects(
+      makeGate({ requester: JAMIE, source: unlabelled }),
+      /must be the requester's/,
+    );
+    const { source } = await setup();
+    assert.ok(await makeGate({ requester: JAMIE, source }), "a dev source for a dev requester");
+  });
+
+  test("the kind comes from what signs: governanceGrants is dev, and a bare function is refused", async () => {
+    const { issuer } = await setup();
+    assert.equal(governanceGrants(issuer).issuerKind, "dev");
+    const bare = (async () => "t") as unknown as ReturnType<typeof wikiGrant>;
+    assert.throws(
+      () => new WikiSource({ url: URL_, grant: bare, fetch: async () => new Response() }),
+    );
+  });
+});
+
+test("a grant exchange that hangs is cut off by the timeout", async () => {
+  const source = new WikiSource({
+    url: URL_,
+    grant: wikiGrant("dev", () => new Promise<string>(() => {})),
+    fetch: async () => new Response(),
+    timeoutMs: 50,
+  });
+  await assert.rejects(source.search(ask()), /unavailable/);
+});
+
+test("a body that stalls after the headers is cut off by the timeout", async () => {
+  const { issuer } = await setup();
+  const stalled: FetchLike = async (_url, init) => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('{"format":'));
+        init.signal?.addEventListener("abort", () => controller.error(init.signal?.reason));
+      },
+    });
+    return new Response(body, { status: 200 });
+  };
+  const source = new WikiSource({
+    url: URL_,
+    grant: governanceGrants(issuer),
+    fetch: stalled,
+    timeoutMs: 50,
+  });
+  await assert.rejects(source.search(ask()), /unavailable/);
 });
