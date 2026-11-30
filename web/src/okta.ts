@@ -113,7 +113,8 @@ export class JwksKeySet implements KeySet {
     let body: unknown;
     try {
       const res = await this.fetcher(this.url, {
-        redirect: "error",
+        // Workers refuse "error"; "manual" returns a 3xx, which !res.ok refuses.
+        redirect: "manual",
         headers: { accept: "application/json" },
       });
       if (!res.ok) throw new Error();

@@ -317,7 +317,8 @@ export async function finishSignIn(
   try {
     const res = await deps.fetch(`${oktaIssuer(config.issuer)}/v1/token`, {
       method: "POST",
-      redirect: "error",
+      // Workers refuse "error"; "manual" returns a 3xx, which !res.ok refuses.
+      redirect: "manual",
       headers: {
         authorization: basicAuth(config.clientId, config.clientSecret),
         "content-type": "application/x-www-form-urlencoded",
