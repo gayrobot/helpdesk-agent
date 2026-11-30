@@ -29,6 +29,19 @@ let widgetId = null;
 let turnstileToken = null;
 let timer = null;
 
+// 5b.1: the token exchange probe's record, by shape only (the grant itself is never kept).
+const probeParts = (rec) => [
+  rec.scope && `scope ${rec.scope}`,
+  rec.result,
+  rec.signature && `signature ${rec.signature}`,
+  rec.claims && `claims ${rec.claims}`,
+  rec.cid !== undefined && `cid ${rec.cid}${rec.cid_is_agent ? " (agent)" : ""}`,
+  rec.scp !== undefined && `scp ${rec.scp}`,
+  rec.act_sub !== undefined && `act ${rec.act_sub ?? "none"}`,
+  rec.lifetime_seconds !== undefined && `lifetime ${rec.lifetime_seconds}s`,
+  rec.verifier && `verifier ${rec.verifier}`,
+];
+
 const setText = (el, v) => { el.textContent = v == null ? "" : String(v); };
 
 function save() {
@@ -190,7 +203,8 @@ async function showLog() {
     const li = document.createElement("li");
     const parts = [rec.ts, rec.event, rec.side, rec.persona, rec.method, rec.role, rec.reason,
       rec.okta_status && `Okta HTTP ${rec.okta_status}`, rec.okta_error && `Okta error ${rec.okta_error}`, rec.jti && `jti ${rec.jti}`,
-      rec.id_token_idp && `idp ${rec.id_token_idp}`, rec.id_token_amr && `amr ${rec.id_token_amr.join(",")}`];
+      rec.id_token_idp && `idp ${rec.id_token_idp}`, rec.id_token_amr && `amr ${rec.id_token_amr.join(",")}`,
+      ...(rec.event === "okta_exchange_probe" ? probeParts(rec) : [])];
     li.textContent = parts.filter(Boolean).join(" · ");
     list.appendChild(li);
   }

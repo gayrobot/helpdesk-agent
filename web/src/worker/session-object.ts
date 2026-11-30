@@ -27,6 +27,7 @@ import {
 } from "../demo.ts";
 import { Directory } from "../directory.ts";
 import { DevIssuer, type IssuerKind, issuerKind } from "../identity.ts";
+import { type OktaExchangeEnv, oktaExchangeConfig } from "../okta-exchange.ts";
 import {
   type OktaSignInConfig,
   type OktaSignInEnv,
@@ -147,7 +148,7 @@ export interface SessionTimings {
   runCheckMs?: number;
 }
 
-export interface SessionEnv extends OktaSignInEnv, WikiEnv {
+export interface SessionEnv extends OktaSignInEnv, OktaExchangeEnv, WikiEnv {
   BUDGET: DurableObjectNamespace<BudgetRpc & Rpc.DurableObjectBranded>;
   MODEL_CALLS?: string;
   SITE_HOSTNAME?: string;
@@ -219,6 +220,7 @@ export function sessionObjectClass(
         directory: this.directory,
         keys: oktaKeys(config.issuer, toOkta),
         fetch: toOkta,
+        exchange: oktaExchangeConfig(this.env),
       });
       return this.okta;
     }

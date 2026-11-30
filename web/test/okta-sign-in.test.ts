@@ -8,6 +8,12 @@ import { Directory } from "../src/directory.ts";
 import { b64urlEncode, type KeyPair, signJws } from "../src/identity.ts";
 import { JwksKeySet } from "../src/okta.ts";
 import {
+  ACCESS_TOKEN_TYPE,
+  type OktaExchangeConfig,
+  oktaExchangeConfig,
+  TOKEN_EXCHANGE_GRANT,
+} from "../src/okta-exchange.ts";
+import {
   beginSignIn,
   type OktaSignInConfig,
   oktaPersonas,
@@ -163,7 +169,13 @@ function fakeOkta() {
   return okta;
 }
 
-function setup() {
+function setup(
+  options: {
+    exchange?: OktaExchangeConfig;
+    /** Wraps the fake Okta's fetch, for the token exchange tests. */
+    wrap?: (okta: ReturnType<typeof fakeOkta>) => typeof fetch;
+  } = {},
+) {
   const okta = fakeOkta();
   const store = new MemoryStore();
   const clock = { t: NOW };
@@ -172,8 +184,9 @@ function setup() {
     store,
     directory: Directory.load(),
     keys: new JwksKeySet({ issuer: ISSUER, fetch: okta.fetch, now: () => clock.t }),
-    fetch: okta.fetch,
+    fetch: options.wrap ? options.wrap(okta) : okta.fetch,
     now: () => clock.t,
+    ...(options.exchange ? { exchange: options.exchange } : {}),
   });
   const directory = Directory.load();
   const api = async (method: string, path: string, body?: unknown, identity?: string) => {
@@ -502,4 +515,185 @@ test("okta sign-in expires with the Okta token", async () => {
   assert.equal((await api("GET", "/api/auth/me", undefined, s.handle)).status, 200);
   clock.t += 1;
   assert.equal((await api("GET", "/api/auth/me", undefined, s.handle)).status, 401);
+});
+
+// ---------------------------------------------------------------- 5b.1: the exchange probe
+
+const AGENT_ID = "0oaagent00000test";
+const AGENT_SECRET = b64urlEncode(crypto.getRandomValues(new Uint8Array(32)));
+const EXCHANGE: OktaExchangeConfig = {
+  issuer: ISSUER,
+  audience: CONFIG.audience,
+  agentClientId: AGENT_ID,
+  agentClientSecret: AGENT_SECRET,
+};
+
+/**
+ * The fake Okta's token exchange in front of `fakeOkta`: checks the agent's HTTP Basic,
+ * the grant type, the subject token type and the audience, then signs a grant with
+ * `claims` (or answers `status` with an OAuth error). Records every exchange body.
+ */
+function withExchange(
+  okta: ReturnType<typeof fakeOkta>,
+  answer: { status?: number; error?: string; claims?: Record<string, unknown> } = {},
+) {
+  const bodies: URLSearchParams[] = [];
+  const fetcher = (async (input: string, init?: RequestInit) => {
+    const form = new URLSearchParams(String(init?.body ?? ""));
+    if (String(input) !== `${ISSUER}/v1/token` || form.get("grant_type") !== TOKEN_EXCHANGE_GRANT) {
+      return okta.fetch(input, init);
+    }
+    bodies.push(form);
+    const auth = new Headers(init?.headers).get("authorization");
+    if (auth !== `Basic ${btoa(`${AGENT_ID}:${AGENT_SECRET}`)}`) {
+      return new Response(JSON.stringify({ error: "invalid_client" }), { status: 401 });
+    }
+    if (answer.status) {
+      return new Response(
+        JSON.stringify({ error: answer.error, error_description: "SECRET-TEXT" }),
+        {
+          status: answer.status,
+        },
+      );
+    }
+    const grant = await signJws(
+      { kid: "k1", typ: "JWT" },
+      {
+        iss: ISSUER,
+        aud: CONFIG.audience,
+        cid: AGENT_ID,
+        sub: JAMIE,
+        scp: [form.get("scope")],
+        act: { sub: AGENT_ID },
+        jti: `AT.${b64urlEncode(crypto.getRandomValues(new Uint8Array(8)))}`,
+        iat: NOW,
+        exp: NOW + 300,
+        ...answer.claims,
+      },
+      KEYS.privateKey,
+      "RS256",
+    );
+    return new Response(JSON.stringify({ access_token: grant, token_type: "Bearer" }));
+  }) as unknown as typeof fetch;
+  return { fetcher, bodies };
+}
+
+test("exchange probe: off without the agent secret; the config checks every piece", () => {
+  const env = {
+    OKTA_ISSUER: ISSUER,
+    OKTA_AUDIENCE: CONFIG.audience,
+    OKTA_AGENT_CLIENT_ID: AGENT_ID,
+  };
+  assert.equal(oktaExchangeConfig(env), null);
+  assert.deepEqual(oktaExchangeConfig({ ...env, OKTA_AGENT_CLIENT_SECRET: "s" }), {
+    issuer: ISSUER,
+    audience: CONFIG.audience,
+    agentClientId: AGENT_ID,
+    agentClientSecret: "s",
+  });
+  assert.equal(
+    oktaExchangeConfig({
+      ...env,
+      OKTA_AGENT_CLIENT_SECRET: "s",
+      OKTA_ISSUER: "https://evil.example.test/oauth2/x",
+    }),
+    null,
+  );
+  assert.equal(
+    oktaExchangeConfig({ ...env, OKTA_AGENT_CLIENT_SECRET: "s", OKTA_AGENT_CLIENT_ID: "a b" }),
+    null,
+  );
+});
+
+test("exchange probe: no probe runs when the exchange is off", async () => {
+  const { signIn, store } = setup();
+  assert.equal((await signIn("requester", JAMIE)).result.ok, true);
+  assert.equal(store.log.filter((r) => r.event === "okta_exchange_probe").length, 0);
+});
+
+/** A session with the exchange on, whose fake Okta answers exchanges with `answer`. */
+function exchangeSetup(answer: Parameters<typeof withExchange>[1] = {}) {
+  let bodies: URLSearchParams[] = [];
+  const t = setup({
+    exchange: EXCHANGE,
+    wrap: (okta) => {
+      const ex = withExchange(okta, answer);
+      bodies = ex.bodies;
+      return ex.fetcher;
+    },
+  });
+  return { ...t, bodies: () => bodies };
+}
+
+const probes = (log: Record<string, unknown>[]) =>
+  log.filter((r) => r.event === "okta_exchange_probe");
+
+test("exchange probe: after a sign-in, one exchange as the agent, logged by shape only", async () => {
+  const { signIn, store, bodies } = exchangeSetup();
+  const { result } = await signIn("requester", JAMIE);
+  assert.deepEqual(result, { ok: true, side: "requester" });
+  // One exchange: the person's access token as subject, one scope, the API audience.
+  assert.equal(bodies().length, 1);
+  const form = bodies()[0] as URLSearchParams;
+  assert.equal(form.get("subject_token_type"), ACCESS_TOKEN_TYPE);
+  assert.equal(form.get("scope"), "runbooks:read");
+  assert.equal(form.get("audience"), CONFIG.audience);
+  assert.match(form.get("subject_token") ?? "", /^eyJ/);
+  assert.equal(form.has("client_secret"), false, "the agent authenticates over HTTP Basic");
+  const [probe] = probes(store.log);
+  assert.ok(probe);
+  assert.equal(probe.result, "granted");
+  assert.equal(probe.signature, "ok");
+  assert.equal(probe.claims, "act,aud,cid,exp,iat,iss,jti,scp,sub");
+  assert.equal(probe.cid, AGENT_ID);
+  assert.equal(probe.cid_is_agent, true);
+  assert.equal(probe.scp, "runbooks:read");
+  assert.equal(probe.act_sub, AGENT_ID);
+  assert.equal(probe.lifetime_seconds, 300);
+  assert.equal(probe.verifier, "ok");
+  assert.equal(probe.persona, JAMIE);
+  // Neither token reaches the log.
+  assert.ok(!JSON.stringify(store.log).includes("eyJ"), "no JWT in the log");
+});
+
+test("exchange probe: a grant without act is reported, and the verifier refuses it", async () => {
+  const { signIn, store } = exchangeSetup({ claims: { act: undefined } });
+  assert.equal((await signIn("requester", JAMIE)).result.ok, true);
+  const [probe] = probes(store.log);
+  assert.equal(probe?.act_sub, null);
+  assert.equal(probe?.verifier, "missing claim act");
+});
+
+test("exchange probe: Okta's refusal is logged by status and error code only", async () => {
+  const { signIn, store } = exchangeSetup({ status: 400, error: "invalid_scope" });
+  assert.equal((await signIn("requester", JAMIE)).result.ok, true, "the sign-in still succeeds");
+  const [probe] = probes(store.log);
+  assert.equal(probe?.result, "refused");
+  assert.equal(probe?.okta_status, 400);
+  assert.equal(probe?.okta_error, "invalid_scope");
+  assert.ok(!JSON.stringify(store.log).includes("SECRET-TEXT"), "Okta's description is never kept");
+});
+
+test("exchange probe: a wrong agent secret shows as invalid_client", async () => {
+  const { signIn, store } = setup({
+    exchange: { ...EXCHANGE, agentClientSecret: "wrong" },
+    wrap: (okta) => withExchange(okta).fetcher,
+  });
+  assert.equal((await signIn("requester", JAMIE)).result.ok, true);
+  const [probe] = probes(store.log);
+  assert.equal(probe?.okta_status, 401);
+  assert.equal(probe?.okta_error, "invalid_client");
+});
+
+test("exchange probe: a grant from the wrong client or with two scopes is reported", async () => {
+  let t = exchangeSetup({ claims: { cid: "0oasomeoneelse000" } });
+  await t.signIn("requester", JAMIE);
+  let [probe] = probes(t.store.log);
+  assert.equal(probe?.cid_is_agent, false);
+  assert.equal(probe?.verifier, "not issued to the agent");
+  t = exchangeSetup({ claims: { scp: ["runbooks:read", "directory:read"] } });
+  await t.signIn("requester", JAMIE);
+  [probe] = probes(t.store.log);
+  assert.equal(probe?.scp, "runbooks:read directory:read");
+  assert.equal(probe?.verifier, "wrong scope");
 });
