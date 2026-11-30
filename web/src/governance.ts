@@ -32,6 +32,7 @@ import {
   type Args,
   type EscalationStore,
   PolicyDenied,
+  type RetrievalSource,
   type Retriever,
   TOOLS,
   type ToolContext,
@@ -174,6 +175,8 @@ export interface GateOptions {
   audit: AuditSink;
   escalations: EscalationStore;
   retriever: Retriever;
+  /** W4: where `search_runbooks` reads instead of the local runbooks (the wiki). */
+  source?: RetrievalSource | null;
   ticketId: string;
   /**
    * Who filed the ticket, signed in: a verified principal (identity phase I1) plus the
@@ -264,6 +267,7 @@ export class Gate {
       directory: options.directory,
       escalations: options.escalations,
       retriever: options.retriever,
+      source: options.source ?? null,
       clock: options.clock ?? (() => new Date()),
       nextSeq: (() => {
         let seq = 0;

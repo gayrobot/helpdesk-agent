@@ -1,0 +1,3 @@
+[submodule "vendor/demo-agent-governance"]
+	path = vendor/demo-agent-governance
+	url = https://github.com/gayrobot/demo-agent-governance.git
