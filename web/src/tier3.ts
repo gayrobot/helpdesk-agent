@@ -24,6 +24,7 @@ import { hostOk, json, originOk, readJson, tokenOk } from "./api.ts";
 import { IDENTITY_HEADER, type Side } from "./demo.ts";
 import type { Directory } from "./directory.ts";
 import type { KeySet } from "./identity.ts";
+import { type OktaExchangeConfig, probeExchange } from "./okta-exchange.ts";
 import {
   beginSignIn,
   finishSignIn,
@@ -55,7 +56,7 @@ interface SideIdentity {
   role: Role;
   jti: string;
   exp: number;
-  /** Okta's access token: for the agent's token exchange (next change), never shown. */
+  /** Okta's access token: only ever sent to Okta for the agent's token exchange, never shown. */
   readonly token: string;
 }
 
@@ -70,6 +71,9 @@ export interface Tier3Deps {
   keys: KeySet;
   fetch: typeof fetch;
   now?: () => number;
+  /** The agent's token exchange (docs/okta-5b-plan.md, 5b.1): off (null) until Skylar sets
+   * the agent app's secret. When on, each sign-in is followed by one probe exchange. */
+  exchange?: OktaExchangeConfig | null;
 }
 
 export class OktaSession {
@@ -79,7 +83,7 @@ export class OktaSession {
   private started = 0;
 
   constructor(deps: Tier3Deps) {
-    this.deps = { now: () => Math.floor(Date.now() / 1000), ...deps };
+    this.deps = { now: () => Math.floor(Date.now() / 1000), exchange: null, ...deps };
   }
 
   async start(sessionId: string, side: unknown, email: unknown) {
@@ -180,6 +184,20 @@ export class OktaSession {
       id_token_idp: verified.evidence.idp,
       id_token_amr: verified.evidence.amr,
     });
+    if (this.deps.exchange) {
+      // 5b.1: one exchange, logged by shape only. Its outcome never affects the sign-in.
+      const probe = await probeExchange(this.deps.exchange, verified.token, {
+        fetch: this.deps.fetch,
+        keys: this.deps.keys,
+        now: this.deps.now,
+      });
+      await this.deps.store.appendSignInLog({
+        ts: new Date().toISOString(),
+        side: pending.side,
+        persona: verified.email,
+        ...probe,
+      });
+    }
     return { ok: true, side: pending.side };
   }
 
