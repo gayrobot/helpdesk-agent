@@ -35,7 +35,7 @@ import { Directory } from "./directory.ts";
 import { ApprovedBy, EMAIL_PATTERN, Gate, type Outcome, type Proposal } from "./governance.ts";
 import { DEV_ISSUER, DevIssuer, type IssuerKind, type SignIn } from "./identity.ts";
 import { pyLen } from "./pycompat.ts";
-import { display, type EscalationRecord, type Retriever } from "./tools.ts";
+import { display, type EscalationRecord, type RetrievalSource, type Retriever } from "./tools.ts";
 
 export const APPROVAL_TIMEOUT_MS = 300_000;
 export const MIN_REVIEW_MS = 1_000;
@@ -100,6 +100,8 @@ export interface SessionOptions {
   client: MessagesClient;
   store: SessionStore;
   retriever: Retriever;
+  /** W4: where `search_runbooks` reads instead of the local runbooks (the wiki). */
+  source?: RetrievalSource | null;
   clock?: () => Date;
   /** Milliseconds, monotonic; for the review delay. */
   now?: () => number;
@@ -184,6 +186,7 @@ export class Session {
       | "client"
       | "store"
       | "retriever"
+      | "source"
       | "issuer"
       | "issuerKind"
       | "operator"
@@ -205,6 +208,11 @@ export class Session {
   private constructor(options: SessionOptions, directory: Directory) {
     if ((options.issuerKind ?? "dev") !== "dev") {
       throw new Error("Okta sessions are not wired yet; this session can't open");
+    }
+    // W4: a retrieval source that vouches for the requester must use this session's kind
+    // of issuer (a dev issuer never signs for an Okta session).
+    if (options.source?.issuerKind && options.source.issuerKind !== (options.issuerKind ?? "dev")) {
+      throw new Error("the retrieval source's issuer doesn't match this session's");
     }
     this.opts = {
       clock: () => new Date(),
@@ -295,6 +303,7 @@ export class Session {
         audit: this.auditFor(staged),
         escalations: { save: (r) => this.opts.store.saveEscalation(r) },
         retriever: this.opts.retriever,
+        source: this.opts.source ?? null,
         ticketId: run.ticket_id,
         signIn,
         ...(this.opts.operators ? { operators: [...pool.values()] } : { operator }),

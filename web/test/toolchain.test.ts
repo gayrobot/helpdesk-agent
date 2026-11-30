@@ -52,3 +52,21 @@ test("every dependency is pinned to an exact version and locked", () => {
     assert.ok(entry.integrity, `${path} has no integrity hash in the lockfile`);
   }
 });
+
+test("the shared governance code is here, as a submodule pinned to a commit", () => {
+  // W4: wiki grants come from demo-agent-governance, never copied by hand
+  // (docs/dependency-reviews/demo-agent-governance.md).
+  const top = new URL("../../", import.meta.url);
+  const readTop = (path: string) => readFileSync(new URL(path, top), "utf8");
+  const modules = readTop(".gitmodules");
+  assert.match(modules, /path = vendor\/demo-agent-governance/);
+  assert.match(modules, /url = https:\/\/github\.com\/gayrobot\/demo-agent-governance\.git/);
+  let identity = "";
+  try {
+    identity = readTop("vendor/demo-agent-governance/src/identity.ts");
+  } catch {
+    assert.fail("vendor/demo-agent-governance is empty: run git submodule update --init");
+  }
+  assert.match(identity, /export class DevIssuer/);
+  assert.match(readTop(".github/workflows/ci.yml"), /submodules: true/);
+});

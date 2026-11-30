@@ -61,10 +61,50 @@ export interface Retriever {
 
 export const TOP_K = 3;
 
+/** What `search_runbooks` asks a retrieval source: the question, and for whom and what. */
+export interface RetrievalRequest {
+  readonly query: string;
+  readonly k: number;
+  /** The signed-in requester, set by the harness, never the model. */
+  readonly requester: string;
+  readonly ticketId: string;
+}
+
+/**
+ * Where `search_runbooks` reads from (W4). The default is the local runbooks through
+ * `localSource` (BM25, filtered by the requester's directory groups, identity phase I3).
+ * `wiki-source.ts` is the Savory Air wiki, which filters by its own membership table. A
+ * source decides what the requester may read; everything it returns is untrusted data.
+ */
+export interface RetrievalSource {
+  readonly name: string;
+  /** For a source that asks another service for the requester: which kind of issuer vouches
+   * for them. A session refuses a source whose kind isn't its own, so a dev issuer never
+   * signs for an Okta session (CLAUDE.md). Unset for the local runbooks. */
+  readonly issuerKind?: "dev" | "okta";
+  search(request: RetrievalRequest): Promise<RunbookHit[]>;
+}
+
+/** The local runbooks as a source: today's behaviour, unchanged. */
+export function localSource(retriever: Retriever, directory: Directory): RetrievalSource {
+  return {
+    name: retriever.name,
+    async search({ query, k, requester }) {
+      // Identity phase I3: search only what this requester may read, by their groups now.
+      const r = isAudienceRetriever(retriever)
+        ? retriever.forReader(readerGroups(directory, requester))
+        : retriever;
+      return r.search(query, k);
+    },
+  };
+}
+
 export interface ToolContext {
   readonly directory: Directory;
   readonly escalations: EscalationStore;
   readonly retriever: Retriever;
+  /** Overrides the local runbooks for `search_runbooks` (W4: the wiki). Unset: local. */
+  readonly source?: RetrievalSource | null;
   readonly clock: () => Date;
   /** 0, 1, 2, ... per gate: keeps escalation ids unique within a millisecond. */
   readonly nextSeq: () => number;
@@ -175,11 +215,13 @@ async function listDevices(ctx: ToolContext, args: Args): Promise<ToolResult> {
 
 async function searchRunbooks(ctx: ToolContext, args: Args): Promise<ToolResult> {
   const query = arg(args, "query");
-  // Identity phase I3: search only what this requester may read, by their groups now.
-  const retriever = isAudienceRetriever(ctx.retriever)
-    ? ctx.retriever.forReader(readerGroups(ctx.directory, ctx.requester))
-    : ctx.retriever;
-  const hits = retriever.search(query, TOP_K);
+  const source = ctx.source ?? localSource(ctx.retriever, ctx.directory);
+  const hits = await source.search({
+    query,
+    k: TOP_K,
+    requester: ctx.requester,
+    ticketId: ctx.ticketId,
+  });
   const results = hits.map((h) => ({
     runbook: h.runbook,
     title: h.title,
@@ -187,7 +229,7 @@ async function searchRunbooks(ctx: ToolContext, args: Args): Promise<ToolResult>
     text: h.text,
   }));
   const summary = hits.map((h) => `${h.runbook}#${h.section}`).join(", ") || "no results";
-  return [{ query, results }, `${ctx.retriever.name}: ${summary}`];
+  return [{ query, results }, `${source.name}: ${summary}`];
 }
 
 function checkResetMfa(ctx: ToolContext, args: Args): void {

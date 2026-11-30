@@ -68,6 +68,10 @@
     "OKTA_SIGN_IN_CLIENT_ID": "0oa1adcc10wZSLKZW698",
     "OKTA_SIGN_IN_REDIRECT_URI": "https://hddemo.damiano.dev/auth/callback",
     "OKTA_DEMO_IDP_ID": "0oa1adp6a8ko01Sbb698",
-    "OKTA_TOKEN_MAX_SECONDS": "300"
+    "OKTA_TOKEN_MAX_SECONDS": "300",
+    // W4: the wiki tier 2 reads when WIKI_RETRIEVAL is "on" (a secret, like MODEL_CALLS;
+    // unset means the bundled runbooks). WIKI_GRANT_SIGNING_KEY is the W4-A secret.
+    "WIKI_RETRIEVE_URL": "https://wiki.damiano.dev/api/retrieve",
+    "WIKI_GRANT_ISSUER": "https://hddemo.damiano.dev/wiki-grants"
   }
 }
