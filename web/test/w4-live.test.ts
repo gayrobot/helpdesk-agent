@@ -577,3 +577,21 @@ test(".env.w4.tpl holds only 1Password references, and is committed", () => {
   for (const l of lines) assert.match(l, /^[A-Z_]+=op:\/\/[^\s]/);
   assert.match(readFileSync(new URL(".gitignore", top), "utf8"), /^!\.env\.w4\.tpl$/m);
 });
+
+test("Claude Code is denied the W4-A key and the live run (Skylar's, CLAUDE.md)", () => {
+  const top = new URL("../../", import.meta.url);
+  const deny = (
+    JSON.parse(readFileSync(new URL(".claude/settings.json", top), "utf8")) as {
+      permissions: { deny: string[] };
+    }
+  ).permissions.deny;
+  for (const rule of [
+    "Bash(op run --env-file=.env.w4.tpl:*)",
+    "Bash(npm --prefix web run eval:w4:*)",
+    "Bash(npm --prefix web run -s wiki-grant:keygen:*)",
+    "Bash(npx wrangler secret put WIKI_GRANT_SIGNING_KEY:*)",
+    "Bash(npx wrangler secret put WIKI_RETRIEVAL:*)",
+  ]) {
+    assert.ok(deny.includes(rule), rule);
+  }
+});
