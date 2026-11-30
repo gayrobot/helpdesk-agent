@@ -1,6 +1,6 @@
 # Plan: tickets in an Okta session (step 5b)
 
-Written 2026-11-29 for Skylar (@gayrobot), checked against `main` at `3dff9a1`. Draft for sign-off: nothing here is built yet. Item 2 (token lifetime) is decided; the rest are open. Step 5 of `docs/okta-demo-sign-in-plan.md` was split. 5a (sign-in, #52) is live, and Jamie's first sign-in worked on 2026-11-29. This is 5b.
+Written 2026-11-29 for Skylar (@gayrobot), checked against `main` at `3dff9a1`. Signed off by Skylar on 2026-11-29 (items 1, 2, 3 and 5). Item 4 waits for the probe. Nothing here is built yet. Step 5 of `docs/okta-demo-sign-in-plan.md` was split. 5a (sign-in, #52) is live, and Jamie's first sign-in worked on 2026-11-29. This is 5b.
 
 ## What 5b adds
 
@@ -66,8 +66,8 @@ New Okta-facing fetches are checked against the Workers runtime, not just Node: 
 
 ## Sign-off items
 
-1. **Plan shape:** probe first, then policy, Okta runs, and the page, each phase verified before the next.
+1. **Plan shape: signed off 2026-11-29.** Probe first, then policy, Okta runs, and the page, each phase verified before the next.
 2. **Token lifetime: decided 2026-11-29, option A** (sign-in tokens 15 minutes, grants 5 minutes). If the probe shows Okta doesn't apply a separate lifetime per grant type, this comes back for a decision.
-3. **Agent client authentication:** a client secret (recommended), not `private_key_jwt`. `private_key_jwt` would be a second long-lived signing key in the Worker, which CLAUDE.md reserves for Skylar's decision. Okta's exchange guide shows a client secret over HTTP Basic.
-4. **If Okta's grant has no `act` claim:** accept `cid` plus the token-exchange grant as proof of the agent, or stop and look for another way. The first weakens what a grant proves, and the doc would say so.
-5. **The secret's name:** `OKTA_AGENT_CLIENT_SECRET`, set only by Skylar.
+3. **Agent client authentication: signed off 2026-11-29, a client secret**, not `private_key_jwt`. `private_key_jwt` would be a second long-lived signing key in the Worker, which CLAUDE.md reserves for Skylar's decision. Okta's exchange guide shows a client secret over HTTP Basic.
+4. **Open until the probe. If Okta's grant has no `act` claim:** accept `cid` plus the token-exchange grant as proof of the agent, or stop and look for another way. The first weakens what a grant proves, and the doc would say so.
+5. **The secret's name: signed off 2026-11-29.** `OKTA_AGENT_CLIENT_SECRET`, set only by Skylar.
