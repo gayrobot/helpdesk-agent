@@ -18,7 +18,7 @@ The Savory Air wiki's `POST /api/retrieve` (`gayrobot/savory-wiki`, phase W4) ac
 ## What was checked (2026-11-29)
 
 - No runtime dependencies; platform APIs only (WebCrypto, `TextEncoder`). No `node:` import, no network and no wall clock in its `src/` (its `test/guards.test.ts` enforces this).
-- `npm run check` in `web/` passes with it imported, including `build:worker`. Nothing in the deployed Worker imports it yet: the wiki source isn't wired in (see below).
+- `npm run check` in `web/` passes with it imported, including `build:worker`, which bundles it into the Worker (see "Live use" below).
 - gitleaks over its history is clean.
 
 ## How it's contained
@@ -26,6 +26,6 @@ The Savory Air wiki's `POST /api/retrieve` (`gayrobot/savory-wiki`, phase W4) ac
 - Pinned to a commit; a bump is its own reviewed PR. Never edited from this repo.
 - CI checks out with `submodules: true`. Clone with `--recurse-submodules` or run `git submodule update --init`. `web/test/toolchain.test.ts` fails with that hint if the folder is empty.
 
-## Open for Skylar before it goes live
+## Live use (decision W4-A, Skylar, 2026-11-29: option A)
 
-Governance's `DevIssuer` keeps its signing key in memory, so a wiki in another Worker has nothing to verify against. Live use needs one of: a long-lived wiki-grant signing key (a Worker secret, public half set on the wiki), or Okta as the issuer. Both need Skylar's decision under this repo's CLAUDE.md (one long-lived key only, and the dev issuer never beside a real one). See savory-wiki `docs/w4-runbook.md`.
+Governance's `DevIssuer` keeps its signing key in memory unless it's given one. For the live wiki, it's given the W4-A key: a P-256 Worker secret that signs only `savory-wiki`/`retrieve` grants (`web/src/wiki-grant-key.ts`). That key is the one exception to CLAUDE.md's one-long-lived-key rule, and it's recorded there. The deployed Worker now imports governance's `identity.ts`, behind `WIKI_RETRIEVAL`, which is off by default.

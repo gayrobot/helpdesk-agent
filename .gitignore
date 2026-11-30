@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.tpl
+!.env.w4.tpl
 # Wrangler's local secrets file. The key never goes in a file (docs/plan.md, Phase 7).
 .dev.vars
 .dev.vars*

@@ -18,8 +18,8 @@
  * - **Fail closed.** No grant, a refused call, a non-200, a redirect, an oversized or
  *   malformed answer: a `ToolError` with a fixed message, and no results.
  *
- * Off by default: a gate or session uses it only when given `source`. Wiring it into the
- * deployed Worker waits on Skylar's decision about which issuer signs wiki grants live.
+ * Off by default: a gate or session uses it only when given `source`. The Worker builds it
+ * from `wiki-grant-key.ts` (decision W4-A) only while `WIKI_RETRIEVAL` is exactly "on".
  */
 import type { DevIssuer as GovernanceIssuer } from "../../vendor/demo-agent-governance/src/identity.ts";
 import {
