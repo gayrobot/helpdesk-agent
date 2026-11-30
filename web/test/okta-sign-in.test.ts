@@ -313,7 +313,7 @@ test("okta sign-in: start sets an HttpOnly state cookie, the callback activates 
   // The token never reaches the page, the log or the response.
   const tokenCall = okta.seen.find((c) => c.url.endsWith("/v1/token"));
   assert.ok(tokenCall, "the code was redeemed at Okta's token endpoint");
-  assert.equal(tokenCall.init?.redirect, "error");
+  assert.equal(tokenCall.init?.redirect, "manual"); // workerd refuses "error"
   const body = JSON.stringify(me.data) + JSON.stringify(store.log);
   assert.ok(!body.includes("eyJ"), "no JWT in the reply or the log");
   const signedIn = store.log.find((r) => r.event === "okta_sign_in");
