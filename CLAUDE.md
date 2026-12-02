@@ -25,6 +25,14 @@ A command-line IT helpdesk agent on the Claude API, built to show governed tool 
 - Unit tests use a mocked client and need no API key. Live calls and evals run locally only, via `op run`.
 - `web/` (the Phase 7 TypeScript rewrite) follows the same supply-chain rules through `web/.npmrc`: exact pins, a committed `package-lock.json`, a 7-day release cooldown (`min-release-age`) and no install scripts. Prefer Node and Workers platform APIs over packages; each new package gets a review in `docs/dependency-reviews/`.
 
+## Sibling projects
+
+This is one of several Savory Air demos. Shared rules are in `claude/lab-conventions.md` in the "Forward Deployed AI Consultant for IT" project. Where it and this file disagree, this file wins.
+
+- `damiano.dev/work` is the one list of demos. `hddemo.damiano.dev` explains only the helpdesk; its LAB links to `https://damiano.dev/work/`, and the home page ends with one line pointing there. Never add a hub, a "labs" page or a "coming soon" list.
+- `lab.damiano.dev` is private: public pages may say a live version runs there, owner-only, but don't link to it.
+- Siblings: `gayrobot/identity-lifecycle-agent`, `gayrobot/savory-wiki`, `gayrobot/endpoint-drift-agent`, and `gayrobot/damiano.dev` for `/work`.
+
 ## Commands
 
 ```bash
