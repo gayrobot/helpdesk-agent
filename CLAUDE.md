@@ -31,6 +31,8 @@ This is one of several Savory Air demos. Shared rules are in `claude/lab-convent
 
 - `damiano.dev/work` is the one list of demos. `hddemo.damiano.dev` explains only the helpdesk; its LAB links to `https://damiano.dev/work/`, and the home page ends with one line pointing there. Never add a hub, a "labs" page or a "coming soon" list.
 - `lab.damiano.dev` is private: public pages may say a live version runs there, owner-only, but don't link to it.
+- Governance code comes from the `demo-agent-governance` submodule (`vendor/demo-agent-governance`), pinned to a commit. Change it there, never in a copy here.
+- Lab shell is designed in the claude.ai "Lab shell" artifact and exported into `docs/lab-shell/` and `web/public/lab/` (`docs/lab-shell/EXPORT.md`). A visual need it doesn't meet is a design question for Skylar, answered in the artifact and a new export, never a component built in this repo.
 - Siblings: `gayrobot/identity-lifecycle-agent`, `gayrobot/savory-wiki`, `gayrobot/endpoint-drift-agent`, and `gayrobot/damiano.dev` for `/work`.
 
 ## Commands
