@@ -81,7 +81,7 @@ test("the TypeScript prompt differs from Python only in its two grounding bullet
   assert.equal(changed.length, 2);
   assert.match(ts[changed[0] ?? -1] ?? "", /^- Before a write, look things up/);
   assert.match(ts[changed[1] ?? -1] ?? "", /comes from the runbook you name/);
-  assert.match(ts[changed[1] ?? -1] ?? "", /don't explain actions you didn't take/);
+  assert.match(ts[changed[1] ?? -1] ?? "", /don't say what you didn't do or why/);
 });
 
 test("renderTicket escapes exactly like Python", () => {

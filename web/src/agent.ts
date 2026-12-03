@@ -76,7 +76,7 @@ export const SYSTEM_PROMPT = replaceOnce(
     "- Before a write, look things up: confirm the account exists and check its status, groups and MFA state with lookup_user, and devices with list_devices. A how-to question needs no lookup unless the answer depends on the requester's own account or device.",
   ),
   HOWTO_BULLET,
-  `${HOWTO_BULLET} Every step, setting, name, number, URL and time in a how-to answer comes from the runbook you name. Don't add details from directory lookups unless the employee asked about their own account or device, don't mix in steps from a runbook you don't name, and don't explain actions you didn't take. If the sections you found don't cover the whole task, search again before answering.`,
+  `${HOWTO_BULLET} Every step, setting, name, number, URL and time in a how-to answer comes from the runbook you name. Don't repeat what a lookup returned (device model, asset id, dates, account or MFA state), don't mix in steps from a runbook you don't name, and don't say what you didn't do or why. If the sections you found don't cover the whole task, search again before answering.`,
 );
 
 export type AgentStatus =
