@@ -2,17 +2,17 @@
 
 Phases run in order. Each one is finished and verified before the next starts.
 
-API credits arrive around 2026-11-18. Until then, everything is built and tested against a mocked client; the only steps that need a key are marked **live**.
+Steps that need the API key are marked **live**. Everything else is built and tested against a mocked client. The key has been in use since 2026-11-19.
 
 | Phase | What | Done when |
 | --- | --- | --- |
 | 1 ✅ | Repo setup and secret hygiene: uv + lockfile, exact pins, `.env.tpl` with 1Password references only, gitleaks in pre-commit and CI, GitHub secret scanning and push protection, protected `main` | A fresh clone has no secret in any file, `gitleaks git` passes, CI runs lint + unit tests green |
 | 2 ✅ | Synthetic directory and governed tools: users, groups, devices and apps; tool allowlist, human write gate, privileged-group deny list, audit log. No model involved yet. | Every governance rule below has a unit test, including bypass attempts |
 | 3 ✅ | `client.py` and the agent loop against a mocked client: one client (`max_retries=2`, `timeout=60`), model IDs as constants, `max_tokens` always set, refusal handling, one JSON log line per call (time, model, request ID, tokens, cost, latency, stop reason), `--dry-run`, 8-turn limit then escalate | A scripted fake model drives "reset MFA for jamie@example.test" end to end: lookup, proposal, approval prompt, audit lines |
-| 3 **live** | `ping` and the same ticket against the real API | `op run --env-file=.env.tpl -- uv run helpdesk-agent ping` replies and logs tokens and cost; the MFA ticket works for real |
+| 3 **live** ✅ | `ping` and the same ticket against the real API | `op run --env-file=.env.tpl -- uv run helpdesk-agent ping` replies and logs tokens and cost; the MFA ticket works for real |
 | 4 ✅ | RAG over runbooks (see below) | Retrieval eval reports recall@3 and MRR for each retriever; agent answers cite the runbook |
 | 5 ✅ | Evals: 50–100 synthetic tickets in `evals/tickets.jsonl`, auto-deny approval stub, deterministic checks first, results in `evals/results/<date>.json` (see "Adversarial evals" below). Ticket set and scorer are built key-free. | Scorer passes on hand-written transcripts in CI |
-| 5 **live** | Run the agent over the ticket set; Haiku grader for free-text answer quality (grader prompt checked in at `src/helpdesk_agent/data/grader-prompt.md`, run with `eval --grade`; reported separately, never changes the deterministic pass rate) | One command prints pass rates by category, cost and latency, and a system prompt change shows a measurable difference |
+| 5 **live** ✅ | Run the agent over the ticket set; Haiku grader for free-text answer quality (grader prompt checked in at `src/helpdesk_agent/data/grader-prompt.md`, run with `eval --grade`; reported separately, never changes the deterministic pass rate) | One command prints pass rates by category, cost and latency, and a system prompt change shows a measurable difference |
 | 6 ✅ | Local web UI over the Python agent (see "Sequence from Phase 6") | Skylar runs tickets in a browser on localhost, sees cited runbook answers, and approves or denies a write |
 | 7 ✅ | TypeScript rewrite on Cloudflare Workers, at parity with the Python agent | The parity bar below is met |
 | 8 | Agent identity, built in TypeScript with Okta: phases I1–I5 in [identity-plan.md](identity-plan.md) | Each identity phase's own "done when" |
@@ -47,7 +47,7 @@ Purpose: let Skylar see the existing agent work. It is a viewer over the Python 
 
 Done 2026-11-25: the parity bar is met (below), and Skylar ran the Worker live (`npm run dev:worker`): a how-to ticket answered with `Source: vpn-setup`, and an MFA reset for Marcus Reed approved on the page, with `write_approved` stored before the write. Five model calls, all with request ids, $0.0175 in total. The Python package stays as the reference implementation and is now frozen (no new features; Skylar decides later whether to delete it).
 
-Target stack, matching damiano.dev: a Worker in TypeScript, the official Anthropic TypeScript SDK, static assets for the UI, one Durable Object per session holding that visitor's copy of the fake directory and its audit trail, `wrangler`, deploys from GitHub Actions only.
+Target stack, matching damiano.dev: a Worker in TypeScript, the official Anthropic TypeScript SDK, static assets for the UI, one Durable Object per session holding that visitor's copy of the fake directory and its audit trail, `wrangler`. Deploys were planned for GitHub Actions; on 2026-11-26 Skylar decided Claude Code deploys from this machine instead (Phase 9, "Deploy").
 
 - **Where:** `web/` in this repo, next to the Python code, the ticket set and the results. The Python package stays as the reference implementation until parity, then is frozen (not deleted; Skylar decides later). Both test suites run in CI until then.
 - **What is ported, one to one:** the directory and its normalization, the tool registry, `validate_args`, every policy check, the write gate (approval comes from the UI, auto-deny in evals), the agent loop with its 8-turn limit and harness escalation, the system prompt, call logging (model, request ID, tokens, cost, latency, stop reason), the audit log, and the eval runner and scorer reading the same `evals/tickets.jsonl` and `evals/retrieval.jsonl`.
