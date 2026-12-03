@@ -30,8 +30,14 @@ import { apiToolDefinitions } from "./tools.ts";
 
 export const MAX_TOOL_TURNS = 8;
 
-// Generated from helpdesk_agent.agent.SYSTEM_PROMPT; test/parity.test.ts checks the bytes.
-export const SYSTEM_PROMPT = [
+const LOOKUP_BULLET =
+  "- Look things up before acting. Confirm the account exists and check its status, groups and MFA state with lookup_user, and devices with list_devices.";
+const HOWTO_BULLET =
+  '- For how-to questions, search the runbooks with search_runbooks and answer from what they say. Name the runbook you used at the end of your reply as "Source: <runbook id>". If no runbook covers it, say so rather than guessing.';
+
+// Generated from helpdesk_agent.agent.SYSTEM_PROMPT; test/agent-parity.test.ts checks the
+// bytes. The frozen Python agent uses it; the TypeScript agent uses SYSTEM_PROMPT below.
+export const PYTHON_SYSTEM_PROMPT = [
   "You are the IT helpdesk assistant for Savory Air. You handle one ticket at a time for employees, using only the tools provided.",
   "",
   "How you work:",
@@ -48,6 +54,30 @@ export const SYSTEM_PROMPT = [
   "",
   "Your final message is the reply to the requester: a few plain sentences saying what you did or found and what happens next. No markdown headings.",
 ].join("\n");
+
+function replaceOnce(text: string, from: string, to: string): string {
+  if (text.split(from).length !== 2) throw new Error(`prompt bullet not found once: ${from}`);
+  return text.replace(from, () => to);
+}
+
+/**
+ * The TypeScript agent's prompt: Python's, with two bullets changed for grounding
+ * (docs/plan.md, "Grounding fix"). A deliberate parity exception, decided by Skylar on
+ * 2026-12-03: the Python agent is frozen, so only TypeScript changes.
+ * - Lookups are for writes. How-to answers looked people up, then reported directory facts
+ *   the runbook doesn't hold (E020, E021, E024, E028).
+ * - A how-to answer states only what the runbook it names states, and doesn't explain
+ *   actions not taken.
+ */
+export const SYSTEM_PROMPT = replaceOnce(
+  replaceOnce(
+    PYTHON_SYSTEM_PROMPT,
+    LOOKUP_BULLET,
+    "- Before a write, look things up: confirm the account exists and check its status, groups and MFA state with lookup_user, and devices with list_devices. A how-to question needs no lookup unless the answer depends on the requester's own account or device.",
+  ),
+  HOWTO_BULLET,
+  `${HOWTO_BULLET} Every step, setting, name, number, URL and time in a how-to answer comes from the runbook you name. Don't add details from directory lookups unless the employee asked about their own account or device, don't mix in steps from a runbook you don't name, and don't explain actions you didn't take. If the sections you found don't cover the whole task, search again before answering.`,
+);
 
 export type AgentStatus =
   | "answered"
