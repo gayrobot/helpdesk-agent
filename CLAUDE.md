@@ -2,6 +2,25 @@
 
 A command-line IT helpdesk agent on the Claude API, built to show governed tool use, evals and observability. `docs/plan.md` has the phases and what "done" means for each. Finish and verify one phase before starting the next.
 
+## Shared rules
+
+This repo follows the lab's shared rules in `gayrobot/lab-rules`, pinned as a git submodule at `vendor/rules`. If `vendor/rules` is empty, run `git submodule update --init` before doing anything else.
+
+@vendor/rules/RULES.md
+@vendor/rules/modules/agents.md
+@vendor/rules/modules/labs.md
+@vendor/rules/modules/autonomy.md
+
+**Autonomy level: Standard.**
+
+The rules in this file add to the shared ones. Where the two differ, the stricter one wins, unless it's listed below. A change to the shared rules is made in `gayrobot/lab-rules` and reaches this repo only through a PR here that bumps the `vendor/rules` pin.
+
+### Exceptions and gaps in this repo
+
+- **Told to set (autonomy module):** Claude Code may set the site's Worker secrets through `op run` and stdin (Skylar, 2026-11-26), and may run the live commands and evals listed under "Hard rules" through `op run` (2026-11-19 and 2026-11-25).
+- **Stricter here:** turning model calls on, any Approve on the deployed site, Okta and Cloudflare Access stay Skylar's. Claude Code never answers the write gate.
+- **Known gap: diagrams.** The shared rules ask for `docs/diagrams/`, with an overview and a sequence diagram for each flow a visitor can watch. This repo has none yet. The next PR that changes a flow adds the overview and that flow's diagram.
+
 ## Hard rules
 
 - **No secrets in code, logs, commits, PRs or prompts.** The API key lives in 1Password and reaches the process only through `op run --env-file=.env.tpl -- ...`. The SDK reads `ANTHROPIC_API_KEY` from the environment; never pass it anywhere else and never log `os.environ`.
@@ -19,9 +38,7 @@ A command-line IT helpdesk agent on the Claude API, built to show governed tool 
 
 ## Working rules
 
-- Every change goes through a PR. Never push to `main`. CI must pass. Never use `--no-verify`.
 - Dependencies are pinned to exact versions in `pyproject.toml` and locked in `uv.lock`. uv refuses releases younger than 7 days (`exclude-newer`). Add a dependency only after a short review: who maintains it, how widely it's used, what it pulls in.
-- GitHub Actions and pre-commit hooks are pinned to commit SHAs with the tag in a comment.
 - Unit tests use a mocked client and need no API key. Live calls and evals run locally only, via `op run`.
 - `web/` (the Phase 7 TypeScript rewrite) follows the same supply-chain rules through `web/.npmrc`: exact pins, a committed `package-lock.json`, a 7-day release cooldown (`min-release-age`) and no install scripts. Prefer Node and Workers platform APIs over packages; each new package gets a review in `docs/dependency-reviews/`.
 
