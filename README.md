@@ -8,7 +8,7 @@ A small, governed IT helpdesk agent on the Claude API. It answers IT requests fo
 
 The tool descriptions and system prompt deliberately don't say "simulated": they're what the agent was evaluated with, so the model's replies read as if the action happened. The page labels it instead.
 
-Status: Phase 3 built against a mocked client; live calls start when API credits arrive. See [docs/plan.md](docs/plan.md). Manual, owner-only steps are in [docs/operator-checklist.md](docs/operator-checklist.md).
+Status (2026-12-03): Phases 1–7 are done and run live: the Python agent, its evals, the local page, and the TypeScript Worker at parity with Python. Phase 8 (agent identity) has I1–I4 done and I5 (Okta) in progress: Okta sign-in works, and filing tickets in an Okta session (step 5b) isn't built yet. The public proof of concept runs at [hddemo.damiano.dev](https://hddemo.damiano.dev), with anonymous runbook questions, the guided demo and the Okta sign-in page. See [docs/plan.md](docs/plan.md). Manual, owner-only steps are in [docs/operator-checklist.md](docs/operator-checklist.md).
 
 ## Governance model
 
