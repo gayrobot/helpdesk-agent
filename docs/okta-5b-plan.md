@@ -61,7 +61,7 @@ What that means:
 
 - **Okta sign-in (5a) stays live** and unchanged: Jamie and Casey through the demo IdP, the approver's identity on the helpdesk side, the sign-in log.
 - **5b.2 to 5b.4 aren't built as written.** Okta can't mint per-tool grants here. The 5b.3 plan below is kept only as the record of the design.
-- **The probe stays in the code**, off unless `OKTA_AGENT_CLIENT_SECRET` is set. With the secret set, every public sign-in adds one refused exchange to the log and to Okta's System Log. Skylar may delete it: `cd web && npx wrangler secret delete OKTA_AGENT_CLIENT_SECRET`.
+- **The probe stays in the code**, off unless `OKTA_AGENT_CLIENT_SECRET` is set. Skylar deleted that secret on 2026-12-04, so sign-ins no longer run an exchange.
 - **Ticket runs with delegated grants stay on `/demo/`**, with the in-memory dev issuer, as today.
 
 **Open, Skylar's call:** the two ways on under "If it's b". Stopping 5b at sign-in changes no rule. Letting an Okta session use the dev issuer for tool grants changes the CLAUDE.md rule that an Okta session never builds one, so it needs Skylar's decision before any plan.
