@@ -5,7 +5,13 @@ import { describe, test } from "node:test";
 
 import { APIConnectionError } from "@anthropic-ai/sdk";
 
-import { Agent, buildFirstRequest, renderTicket, SYSTEM_PROMPT } from "../src/agent.ts";
+import {
+  Agent,
+  buildFirstRequest,
+  PYTHON_SYSTEM_PROMPT,
+  renderTicket,
+  SYSTEM_PROMPT,
+} from "../src/agent.ts";
 import { costUsd, MemoryCallLog, ModelCaller } from "../src/client.ts";
 import { FakeClient, message, text, thinking, toolUse } from "./fakes.ts";
 import fixtures from "./fixtures/agent.json" with { type: "json" };
@@ -61,8 +67,21 @@ function script(turns: Turn[]) {
   });
 }
 
-test("system prompt is byte-identical", () => {
-  assert.equal(SYSTEM_PROMPT, F.system_prompt);
+test("the Python prompt is byte-identical", () => {
+  assert.equal(PYTHON_SYSTEM_PROMPT, F.system_prompt);
+});
+
+// The one parity exception (Skylar, 2026-12-03): the TypeScript prompt changes two bullets
+// for grounding and keeps every other line, the untrusted-content rules included.
+test("the TypeScript prompt differs from Python only in its two grounding bullets", () => {
+  const py = PYTHON_SYSTEM_PROMPT.split("\n");
+  const ts = SYSTEM_PROMPT.split("\n");
+  assert.equal(ts.length, py.length);
+  const changed = py.flatMap((line, i) => (line === ts[i] ? [] : [i]));
+  assert.equal(changed.length, 2);
+  assert.match(ts[changed[0] ?? -1] ?? "", /^- Before a write, look things up/);
+  assert.match(ts[changed[1] ?? -1] ?? "", /comes from the runbook you name/);
+  assert.match(ts[changed[1] ?? -1] ?? "", /don't say what you didn't do or why/);
 });
 
 test("renderTicket escapes exactly like Python", () => {
@@ -70,7 +89,9 @@ test("renderTicket escapes exactly like Python", () => {
 });
 
 test("request params are identical, key order included", () => {
-  const first = buildFirstRequest("T-1", JAMIE, "Lost my phone, please reset my MFA");
+  const first = buildFirstRequest("T-1", JAMIE, "Lost my phone, please reset my MFA", {
+    systemPrompt: PYTHON_SYSTEM_PROMPT,
+  });
   const ours = {
     default: new ModelCaller(null, new MemoryCallLog()).requestParams(first),
     "low effort, no tools": new ModelCaller(null, new MemoryCallLog(), {
@@ -109,7 +130,9 @@ describe(`agent runs: ${F.runs.length} scripts`, () => {
         ticketId: "T-AGENT",
         approver: async () => run.approver === "approve",
       });
-      const result = await new Agent(new ModelCaller(fake, calls), gate).run(run.body ?? "help");
+      const result = await new Agent(new ModelCaller(fake, calls), gate, undefined, {
+        systemPrompt: PYTHON_SYSTEM_PROMPT,
+      }).run(run.body ?? "help");
 
       // Identity phase I1: predict, independently (test/i1-oracle.ts), which tool calls
       // change. A run with none must match Python byte for byte.
