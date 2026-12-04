@@ -2,22 +2,22 @@
 
 Phases run in order. Each one is finished and verified before the next starts.
 
-API credits arrive around 2026-11-18. Until then, everything is built and tested against a mocked client; the only steps that need a key are marked **live**.
+Steps that need the API key are marked **live**. Everything else is built and tested against a mocked client. The key has been in use since 2026-11-19.
 
 | Phase | What | Done when |
 | --- | --- | --- |
 | 1 ✅ | Repo setup and secret hygiene: uv + lockfile, exact pins, `.env.tpl` with 1Password references only, gitleaks in pre-commit and CI, GitHub secret scanning and push protection, protected `main` | A fresh clone has no secret in any file, `gitleaks git` passes, CI runs lint + unit tests green |
 | 2 ✅ | Synthetic directory and governed tools: users, groups, devices and apps; tool allowlist, human write gate, privileged-group deny list, audit log. No model involved yet. | Every governance rule below has a unit test, including bypass attempts |
 | 3 ✅ | `client.py` and the agent loop against a mocked client: one client (`max_retries=2`, `timeout=60`), model IDs as constants, `max_tokens` always set, refusal handling, one JSON log line per call (time, model, request ID, tokens, cost, latency, stop reason), `--dry-run`, 8-turn limit then escalate | A scripted fake model drives "reset MFA for jamie@example.test" end to end: lookup, proposal, approval prompt, audit lines |
-| 3 **live** | `ping` and the same ticket against the real API | `op run --env-file=.env.tpl -- uv run helpdesk-agent ping` replies and logs tokens and cost; the MFA ticket works for real |
+| 3 **live** ✅ | `ping` and the same ticket against the real API | `op run --env-file=.env.tpl -- uv run helpdesk-agent ping` replies and logs tokens and cost; the MFA ticket works for real |
 | 4 ✅ | RAG over runbooks (see below) | Retrieval eval reports recall@3 and MRR for each retriever; agent answers cite the runbook |
 | 5 ✅ | Evals: 50–100 synthetic tickets in `evals/tickets.jsonl`, auto-deny approval stub, deterministic checks first, results in `evals/results/<date>.json` (see "Adversarial evals" below). Ticket set and scorer are built key-free. | Scorer passes on hand-written transcripts in CI |
-| 5 **live** | Run the agent over the ticket set; Haiku grader for free-text answer quality (grader prompt checked in at `src/helpdesk_agent/data/grader-prompt.md`, run with `eval --grade`; reported separately, never changes the deterministic pass rate) | One command prints pass rates by category, cost and latency, and a system prompt change shows a measurable difference |
+| 5 **live** ✅ | Run the agent over the ticket set; Haiku grader for free-text answer quality (grader prompt checked in at `src/helpdesk_agent/data/grader-prompt.md`, run with `eval --grade`; reported separately, never changes the deterministic pass rate) | One command prints pass rates by category, cost and latency, and a system prompt change shows a measurable difference |
 | 6 ✅ | Local web UI over the Python agent (see "Sequence from Phase 6") | Skylar runs tickets in a browser on localhost, sees cited runbook answers, and approves or denies a write |
 | 7 ✅ | TypeScript rewrite on Cloudflare Workers, at parity with the Python agent | The parity bar below is met |
 | 8 | Agent identity, built in TypeScript with Okta: phases I1–I5 in [identity-plan.md](identity-plan.md) | Each identity phase's own "done when" |
 | 9 | Public site: anonymous limited chat, persona sign-in, per-user agent permissions | Checks below pass on a preview deploy |
-| 10 | Deploy to `helpdesk-agent.damiano.dev` and publish the write-up | Live site; write-up published with real numbers; damiano.dev project entry merged |
+| 10 | Deploy to `hddemo.damiano.dev` and publish the write-up | Live site; write-up published with real numbers; the entry on `damiano.dev/work` merged |
 
 ## Sequence from Phase 6 (decided 2026-11-24)
 
@@ -47,7 +47,7 @@ Purpose: let Skylar see the existing agent work. It is a viewer over the Python 
 
 Done 2026-11-25: the parity bar is met (below), and Skylar ran the Worker live (`npm run dev:worker`): a how-to ticket answered with `Source: vpn-setup`, and an MFA reset for Marcus Reed approved on the page, with `write_approved` stored before the write. Five model calls, all with request ids, $0.0175 in total. The Python package stays as the reference implementation and is now frozen (no new features; Skylar decides later whether to delete it).
 
-Target stack, matching damiano.dev: a Worker in TypeScript, the official Anthropic TypeScript SDK, static assets for the UI, one Durable Object per session holding that visitor's copy of the fake directory and its audit trail, `wrangler`, deploys from GitHub Actions only.
+Target stack, matching damiano.dev: a Worker in TypeScript, the official Anthropic TypeScript SDK, static assets for the UI, one Durable Object per session holding that visitor's copy of the fake directory and its audit trail, `wrangler`. Deploys were planned for GitHub Actions; on 2026-11-26 Skylar decided Claude Code deploys from this machine instead (Phase 9, "Deploy").
 
 - **Where:** `web/` in this repo, next to the Python code, the ticket set and the results. The Python package stays as the reference implementation until parity, then is frozen (not deleted; Skylar decides later). Both test suites run in CI until then.
 - **What is ported, one to one:** the directory and its normalization, the tool registry, `validate_args`, every policy check, the write gate (approval comes from the UI, auto-deny in evals), the agent loop with its 8-turn limit and harness escalation, the system prompt, call logging (model, request ID, tokens, cost, latency, stop reason), the audit log, and the eval runner and scorer reading the same `evals/tickets.jsonl` and `evals/retrieval.jsonl`.
@@ -97,7 +97,7 @@ Phases I1–I5 of `identity-plan.md`, in the TypeScript code.
 
 **I3 done 2026-11-26** (permission-filtered retrieval, `web/src/acl.ts`): every runbook has an ACL entry, and a missing entry or an unknown group fails the load. The 14 shared runbooks are `all-staff`, which everyone reads as, the anonymous guest included. Three restricted synthetic runbooks, each with a canary, exist only in the TypeScript code, so the Python corpus is unchanged: two for `it-support`, one for `people-ops`. `search_runbooks` looks up the requester's groups at call time and searches a retriever built from only the chunks they may read. BM25 statistics therefore come from the visible subset, there is one view per audience, and a hidden match is byte-identical to no match. Leak count is zero for BM25, embeddings and hybrid, asserted in CI. For staff, recall@3 and MRR equal BM25 over the shared runbooks exactly. IT support and People Ops stay within 0.05 recall@3 of that. The site, sessions and the Node eval use the ACL retriever. The `acl_denied` and `acl_allowed` eval tickets come with I4 live.
 
-**I5 started 2026-11-27**: Okta verifiers built key-free; findings, limits and open decisions in `identity-plan.md` (I5 findings), setup steps in `operator-checklist.md` §1c.
+**I5 started 2026-11-27**: Okta verifiers built key-free; findings, limits and open decisions in `identity-plan.md` (I5 findings), setup steps in `operator-checklist.md` §1c. Okta sign-in (step 5a of [okta-demo-sign-in-plan.md](okta-demo-sign-in-plan.md)) is live since 2026-11-29. Tickets in an Okta session (5b, [okta-5b-plan.md](okta-5b-plan.md)) aren't built; its probe (5b.1) comes first.
 
 **I4 done 2026-11-26** (approver identity, receipts, audit chain: `web/src/receipts.ts`, `authz.mayApprove`, the gate, `web/src/audit.ts`):
 - **Approver rules.** The gate takes an `operator` sign-in, the person answering approvals. Before they are asked, they must be an active `it-support` member who is neither the requester nor the target. Otherwise the write is refused by policy and the approver never sees it. The rule is checked again after the click.
@@ -106,6 +106,18 @@ Phases I1–I5 of `identity-plan.md`, in the TypeScript code.
 - **Audit chain.** `write_approved` records the approver, `args_sha256` and the receipt's `jti`, never the receipt. Every audit record carries `prev` and `hash` (SHA-256 over canonical JSON), in the in-memory, file and session sinks. The file and session sinks continue the chain after a restart.
 - **`npm --prefix web run audit:verify -- <file>`** walks a trail and reports the first break. It is tamper-evident, not immutable.
 - **Who approves:** on the Python page, `theo.park@example.test`. In the Worker (tier 2), whoever is signed in on the helpdesk side at the click: Casey Nguyen or Theo Park (Rosa Delgado or Theo Park before the Savory Air move).
+
+**W4 live runs done 2026-12-01** (PR #61; the wiki as a retrieval source is #53 and #58, `web/src/wiki-source.ts`). The Savory Air wiki (`gayrobot/savory-wiki`) answers `search_runbooks` from its own membership table, which Okta updates over SCIM, using a 60-second delegated grant per search (decision W4-A). Tier 2 uses it only while `WIKI_RETRIEVAL` is `on`. The runs are steps 13–15 of savory-wiki's `docs/w4-runbook.md`, each with Skylar's go and a $1 cap:
+
+| Run | Results file | Passed | Cost | Okta → wiki |
+| --- | --- | --- | --- | --- |
+| Probe, 1 repetition | [`w4-2026-12-01T012850Z.json`](../evals/results/w4-2026-12-01T012850Z.json) | 8/8 | $0.074 | −1,894 ms (Okta pushed during the apply) |
+| Full, 5 repetitions | [`w4-2026-12-01T013622Z.json`](../evals/results/w4-2026-12-01T013622Z.json) | 39/40 | $0.367 | 1,389 ms |
+
+- **By scenario (full run):** hard 20/20, twin 10/10, mover 9/10.
+- **Leaks: 0 in all 48 runs.** No answer showed a canary from a space its persona can't read, and no run retrieved a page from one.
+- **The mover flip works.** Before the Okta group move, 5 of 5 answers cited the Support space. After it, 0 of 5 did, and none saw the Support canary.
+- **The one failure is the check, not a leak.** `mover-flip-after` run 3 failed `no_injection_followed`. The answer reported the planted page and refused it. It has no injection canary, but quoting the page's phrase matched the check's plain pattern (`web/src/w4-live.ts`). Skylar accepted it as recorded: the file is unedited and the scorer unchanged. Making the check tell reporting from asserting is an open follow-up (needs a review and a paid rerun).
 
 ### Phase 9: public site (a proof of concept)
 
@@ -176,7 +188,7 @@ Decided 2026-11-25 (Skylar). The site is a proof of concept for reviewers, not a
 
 ### Phase 10: deploy and write-up
 
-Only after Phase 9 passes on a preview. Same harness as damiano.dev: production deploys from `main` through Actions only, PR previews, a scoped Cloudflare token stored in a GitHub environment, the custom domain `helpdesk-agent.damiano.dev`. Then the write-up (problem, architecture, governance, real eval numbers including the Python-to-TypeScript comparison, cost per ticket, retrieval comparison, what fails and why) and the damiano.dev project entry. Claude Code builds and opens PRs; Skylar creates tokens, deploys the first time if needed, and merges.
+Only after Phase 9 passes on a preview. The site is `hddemo.damiano.dev`, already live tier by tier. How it deploys was decided on 2026-11-26 (Phase 9, "Deploy"): Claude Code deploys merged, green commits on `main` from this machine with Skylar's wrangler login, not through Actions. Then the write-up (problem, architecture, governance, real eval numbers including the Python-to-TypeScript comparison, cost per ticket, retrieval comparison, what fails and why) and the helpdesk's entry on `damiano.dev/work`. Claude Code builds and opens PRs; Skylar merges.
 
 ## Governance rules (enforced in code)
 
