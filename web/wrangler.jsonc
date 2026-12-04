@@ -69,6 +69,9 @@
     "OKTA_SIGN_IN_REDIRECT_URI": "https://hddemo.damiano.dev/auth/callback",
     "OKTA_DEMO_IDP_ID": "0oa1adp6a8ko01Sbb698",
     "OKTA_TOKEN_MAX_SECONDS": "300",
+    // The helpdesk agent app (okta-terraform output agent_client_id), for the token exchange
+    // (docs/okta-5b-plan.md). Off until Skylar sets OKTA_AGENT_CLIENT_SECRET.
+    "OKTA_AGENT_CLIENT_ID": "0oa1adcg989zGiWws698",
     // W4: the wiki tier 2 reads when WIKI_RETRIEVAL is "on" (a secret, like MODEL_CALLS;
     // unset means the bundled runbooks). WIKI_GRANT_SIGNING_KEY is the W4-A secret.
     "WIKI_RETRIEVE_URL": "https://wiki.damiano.dev/api/retrieve",

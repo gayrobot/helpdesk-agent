@@ -28,6 +28,7 @@ import {
 } from "../demo-idp.ts";
 import { Directory } from "../directory.ts";
 import { DevIssuer, type IssuerKind } from "../identity.ts";
+import type { OktaExchangeEnv } from "../okta-exchange.ts";
 import { type OktaSignInEnv, oktaSignInConfig, STATE_PATTERN } from "../okta-sign-in.ts";
 import { BadRequest, timingSafeEqual } from "../session.ts";
 import { clearStateCookie, readStateCookie } from "../tier3.ts";
@@ -57,7 +58,7 @@ export interface SessionRpc {
   ): Promise<{ ok: true; side: string } | { ok: false; reason: string }>;
 }
 
-export interface Env extends OktaSignInEnv {
+export interface Env extends OktaSignInEnv, OktaExchangeEnv {
   SESSIONS: DurableObjectNamespace<SessionRpc & Rpc.DurableObjectBranded>;
   BUDGET: DurableObjectNamespace<BudgetRpc & Rpc.DurableObjectBranded>;
   ASSETS: Fetcher;
