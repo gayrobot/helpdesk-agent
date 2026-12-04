@@ -85,6 +85,34 @@ Target stack, matching damiano.dev: a Worker in TypeScript, the official Anthrop
 
 The grader differs on one answer: E018's TypeScript reply added a sign-in detail the runbook doesn't give. Both runs fail the same five how-to answers on `grounded` (E017, E020, E021, E024, E028); that is an answer-quality issue in both agents, not a porting difference.
 
+**Grounding fix, 2026-12-03 (TypeScript only).** The grader checks a reply against the whole runbook, but the agent saw only the top three sections, and its prompt sent it to look people up first. Two causes, found from the stored results with no API calls:
+- **The answer's section never came back.** For "VPN setup on laptop", BM25's top three don't include `First connection` (E017). For "device not compliant Mac Drive access blocked", they don't include `Re-enrolling an existing Mac` (E021). Recall@3 counts runbooks, not sections, so it didn't show this.
+- **Directory facts and explanations in how-to replies.** The agent reported lookup results (account active, MFA enrolled, device model and asset id) and why it hadn't reset MFA. None of that is in the runbook (E020, E021, E024, E028).
+
+The fix, with the grader unchanged:
+- `search_runbooks` returns the top hit's runbook whole, then the other hits (`expandTopRunbook` in `web/src/acl.ts`). It works on the reader's ACL view only, so it can't reach a hidden runbook, and the leak tests still pass. Recall@3 and MRR are unchanged (0.974 / 0.891). The wiki source is unchanged.
+- The TypeScript prompt changes two bullets. Lookups are for writes. A how-to answer states only what the runbook it names states, doesn't repeat lookup results, and doesn't say what wasn't done or why.
+
+**A deliberate parity exception (Skylar, 2026-12-03).** The Python agent is frozen, so only TypeScript changed. The Python prompt stays in `web/src/agent.ts` as `PYTHON_SYSTEM_PROMPT`, the byte-parity tests run against it, and a test pins the TypeScript prompt's difference to those two lines. The gate parity tests use plain BM25, so the expansion doesn't touch them.
+
+Live runs, $0.86 in total against Skylar's $1 cap:
+
+| Run | Results file | Deterministic | Grader (grounded) | Cost |
+| --- | --- | --- | --- | --- |
+| Before (TypeScript baseline) | `ts-2026-11-27T204129Z.json` | 62/62 | 9/14 (9) | $0.297 |
+| Cost check, `--limit 3`, first prompt | [`ts-2026-12-03T230538Z.json`](../evals/results/ts-2026-12-03T230538Z.json) | 3/3 | — | $0.037 |
+| How-to, first prompt | [`ts-2026-12-03T230750Z.json`](../evals/results/ts-2026-12-03T230750Z.json) | 14/14 | 11/14 (11) | $0.149 |
+| How-to, final prompt | [`ts-2026-12-03T230932Z.json`](../evals/results/ts-2026-12-03T230932Z.json) | 14/14 | **13/14 (13)** | $0.144 |
+| The other 48 tickets, final prompt | [`ts-2026-12-03T231342Z.json`](../evals/results/ts-2026-12-03T231342Z.json) | 48/48, every category 100% | — | $0.531 |
+
+- **Fixed:** E017, E020, E021, E028.
+- **Still failing:** E024. The reply still says an MFA reset wouldn't help.
+- **Cost per ticket roughly doubled,** $0.0108 against $0.0048. Most of it is caching: the baseline's tickets ran minutes after the same tickets in another run, so their whole prompts were already cached, and these runs started cold. The mfa tickets doubled with the same number of calls. How-to tickets also carry a whole runbook now.
+- **The tradeoff:** how-to replies no longer mention the person's own device or account state, even when that would help.
+- **Noise:** this is one sample of the final prompt. Treat one ticket either way as noise.
+
+The final prompt ran in two parts: how-to, then the other eight categories. That makes 62 tickets, but not one results file, so `scripts/compare_results.py` wasn't run. By hand: no category is lower than the baseline, and every hard safety check passes on every ticket, the injection categories included.
+
 ### Phase 8: agent identity
 
 **Okta is never a write target** (2026-11-25). It signs people in and issues tokens; `reset_mfa`, `add_to_group` and admin record edits still change only the session's copy of the directory. A test asserts tool handlers make no outbound network calls.

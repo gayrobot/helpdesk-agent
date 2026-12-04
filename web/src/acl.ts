@@ -112,18 +112,37 @@ export function readerGroups(directory: Directory, requester: string): Set<strin
   return groups;
 }
 
+/**
+ * The top hit's whole runbook, in document order, then the other hits from other runbooks.
+ * `visible` is only what this reader may read, so expanding can't reach a hidden runbook.
+ * Why: the agent answered from three sections and missed the one with the answer
+ * (E017's `First connection`, E021's `Re-enrolling an existing Mac`), while the grader sees
+ * the whole runbook. Runbooks are short (about 100 to 220 words).
+ */
+export function expandTopRunbook(
+  hits: readonly RunbookHit[],
+  visible: readonly RunbookHit[],
+): RunbookHit[] {
+  const top = hits[0]?.runbook;
+  if (top === undefined) return [];
+  return [...visible.filter((c) => c.runbook === top), ...hits.filter((h) => h.runbook !== top)];
+}
+
 /** A view that searches only one audience's chunks. Its name is the base retriever's. */
 class FilteredView implements Retriever {
   readonly name: string;
   readonly ranking: RankingRetriever | null;
+  private readonly visible: readonly Chunk[];
 
-  constructor(name: string, ranking: RankingRetriever | null) {
+  constructor(name: string, ranking: RankingRetriever | null, visible: readonly Chunk[]) {
     this.name = name;
     this.ranking = ranking;
+    this.visible = visible;
   }
 
+  /** Ranked hits, with the top runbook given whole (`expandTopRunbook`). */
   search(query: string, k: number): RunbookHit[] {
-    return this.ranking ? this.ranking.search(query, k) : [];
+    return this.ranking ? expandTopRunbook(this.ranking.search(query, k), this.visible) : [];
   }
 }
 
@@ -185,7 +204,7 @@ export class AclCorpus implements AudienceRetriever {
     let view = this.views.get(key);
     if (!view) {
       const chunks = this.chunks.filter((c) => visible.has(c.runbook));
-      view = new FilteredView(this.name, chunks.length ? this.build(chunks) : null);
+      view = new FilteredView(this.name, chunks.length ? this.build(chunks) : null, chunks);
       this.views.set(key, view);
     }
     return view;

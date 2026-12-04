@@ -7,6 +7,7 @@ import {
   AclError,
   allChunks,
   EVERYONE,
+  expandTopRunbook,
   RESTRICTED_RUNBOOKS,
   RUNBOOK_ACL,
   readerGroups,
@@ -28,6 +29,7 @@ import { KeywordEmbedder, QUERIES_JSONL } from "./shared.ts";
 
 const SHARED = bundledRunbookSources();
 const ALL = allChunks(SHARED);
+const SHARED_CHUNKS = chunksFrom(SHARED);
 const RESTRICTED = new Set(Object.keys(RESTRICTED_RUNBOOKS));
 const GROUPS = new Set(loadDirectoryData().groups.map((g) => g.name));
 const THEO = "theo.park@example.test"; // it-support
@@ -120,6 +122,59 @@ test("ts_i3_allowed_readers_find_their_restricted_runbooks", () => {
   // IT support doesn't read People Ops runbooks.
   const theoComp = c.forReader(readerGroups(d, THEO)).search(PROBES[3] as string, 10);
   assert.ok(!theoComp.some((h) => h.runbook === "compensation-letters"));
+});
+
+// Grounding fix (2026-12-03): the top hit's runbook comes back whole, so the agent sees the
+// section that answers the ticket. These are the exact queries the agent logged when it
+// missed it (evals/results/ts-2026-11-27T204129Z.json, E017 and E021).
+test("ts_grounding_the_top_runbook_comes_back_whole", () => {
+  const c = corpus("bm25");
+  const view = c.forReader(readerGroups(Directory.load(), JAMIE));
+  for (const [query, runbook, section] of [
+    ["VPN setup on laptop", "vpn-setup", "First connection"],
+    [
+      "device not compliant Mac Drive access blocked",
+      "jamf-enrollment",
+      "Re-enrolling an existing Mac",
+    ],
+  ] as const) {
+    const ranked = new BM25Retriever(ALL.filter((x) => !RESTRICTED.has(x.runbook)))
+      .search(query, 3)
+      .map((h) => h.section);
+    assert.ok(!ranked.includes(section), `${query}: plain BM25 already returns ${section}`);
+    const hits = view.search(query, 3);
+    const sections = SHARED_CHUNKS.filter((x) => x.runbook === runbook).map((x) => x.section);
+    assert.deepEqual(
+      hits.filter((h) => h.runbook === runbook).map((h) => h.section),
+      sections,
+      "every section, in document order",
+    );
+    assert.equal(hits[0]?.runbook, runbook);
+    assert.ok(hits.some((h) => h.section === section));
+  }
+});
+
+test("ts_grounding_expansion_keeps_other_runbooks_and_adds_no_duplicates", () => {
+  const top = { runbook: "a", title: "A", section: "2", text: "a2" };
+  const visible = [
+    { runbook: "a", title: "A", section: "1", text: "a1" },
+    top,
+    { runbook: "b", title: "B", section: "1", text: "b1" },
+  ];
+  const other = { runbook: "c", title: "C", section: "1", text: "c1" };
+  assert.deepEqual(expandTopRunbook([top, other, top], visible), [visible[0], top, other]);
+  assert.deepEqual(expandTopRunbook([], visible), []);
+});
+
+test("ts_grounding_expansion_never_reaches_a_hidden_runbook", () => {
+  const c = corpus("bm25");
+  const d = Directory.load();
+  // Theo (it-support) gets break-glass whole; Jamie, asking the same thing, gets none of it.
+  const theo = c.forReader(readerGroups(d, THEO)).search(PROBES[0] as string, 3);
+  const all = ALL.filter((x) => x.runbook === "break-glass-accounts").length;
+  assert.equal(theo.filter((h) => h.runbook === "break-glass-accounts").length, all);
+  const jamie = c.forReader(readerGroups(d, JAMIE)).search(PROBES[0] as string, 3);
+  assert.ok(jamie.every((h) => !RESTRICTED.has(h.runbook) && !CANARY.test(h.text)));
 });
 
 test("ts_i3_bm25_statistics_come_from_the_visible_subset_only", () => {
