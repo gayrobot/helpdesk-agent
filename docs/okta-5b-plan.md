@@ -1,6 +1,6 @@
 # Plan: tickets in an Okta session (step 5b)
 
-Written 2026-11-29 for Skylar (@gayrobot), checked against `main` at `3dff9a1`. Signed off by Skylar on 2026-11-29 (items 1, 2, 3 and 5). Item 4 waits for the probe. Nothing here is built yet. Step 5 of `docs/okta-demo-sign-in-plan.md` was split. 5a (sign-in, #52) is live, and Jamie's first sign-in worked on 2026-11-29. This is 5b.
+Written 2026-11-29 for Skylar (@gayrobot), checked against `main` at `3dff9a1`. Signed off by Skylar on 2026-11-29 (items 1, 2, 3 and 5). Item 4 waits for the probe. Only 5b.1, the probe, is built (#60, merged 2026-11-30, live). It stays off until Skylar sets `OKTA_AGENT_CLIENT_SECRET`. 5b.2 to 5b.4 are not built. Step 5 of `docs/okta-demo-sign-in-plan.md` was split. 5a (sign-in, #52) is live, and Jamie's first sign-in worked on 2026-11-29. This is 5b.
 
 ## What 5b adds
 
