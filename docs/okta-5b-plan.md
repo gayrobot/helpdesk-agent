@@ -1,6 +1,6 @@
 # Plan: tickets in an Okta session (step 5b)
 
-Written 2026-11-29 for Skylar (@gayrobot), checked against `main` at `3dff9a1`. Signed off by Skylar on 2026-11-29 (items 1, 2, 3 and 5). Item 4 waits for the probe. Only 5b.1, the probe, is built (#60, merged 2026-11-30, live). Skylar set `OKTA_AGENT_CLIENT_SECRET` and ran it on 2026-12-04: Okta refused the exchange before issuing anything (see "Probe result"). 5b.2 to 5b.4 are not built. Step 5 of `docs/okta-demo-sign-in-plan.md` was split. 5a (sign-in, #52) is live, and Jamie's first sign-in worked on 2026-11-29. This is 5b.
+Written 2026-11-29 for Skylar (@gayrobot), checked against `main` at `3dff9a1`. Signed off by Skylar on 2026-11-29 (items 1, 2, 3 and 5). Item 4 waits for the probe. Only 5b.1, the probe, is built (#60, merged 2026-11-30, live). Skylar set `OKTA_AGENT_CLIENT_SECRET` and ran it on 2026-12-04: Okta refused the exchange before issuing anything (see "Probe result"). **Closed 2026-12-04 (Skylar): this free developer org doesn't run Okta's token exchange, and finding out why isn't worth pursuing. 5b.2 to 5b.4 won't be built as written.** What tier 3 does instead is open (see "After the probe"). Step 5 of `docs/okta-demo-sign-in-plan.md` was split. 5a (sign-in, #52) is live, and Jamie's first sign-in worked on 2026-11-29. This is 5b.
 
 ## What 5b adds
 
@@ -53,7 +53,20 @@ Two ways on, for Skylar to choose; neither is planned in detail until the answer
 - **Keep the dev issuer for delegated grants.** Okta signs people in (5a, live); the Worker's in-memory dev issuer mints each tool grant, as `/demo/` does today. This breaks the CLAUDE.md rule that an Okta session never builds a dev issuer, so it needs Skylar's decision first, and the page would have to say Okta isn't issuing the grants.
 - **Stop 5b at sign-in.** Tier 3 shows real Okta sign-in and approver identity; ticket runs stay on `/demo/`. The plan and the site say why.
 
-## 5b.3 plan, for sign-off (only once a second probe shows a granted token)
+## After the probe, 2026-12-04
+
+Skylar checked the Admin Console: **Token Exchange** is ticked on the agent app and on the `helpdesk-app-access` rule, and the server's metadata lists `token-exchange` for the agent's client ID. So the live org matches `okta-terraform`, and cause **a** is ruled out. That leaves **b**: the org has custom authorization servers but not the On-Behalf-Of exchange. Skylar decided not to pursue it: it's a free developer org.
+
+What that means:
+
+- **Okta sign-in (5a) stays live** and unchanged: Jamie and Casey through the demo IdP, the approver's identity on the helpdesk side, the sign-in log.
+- **5b.2 to 5b.4 aren't built as written.** Okta can't mint per-tool grants here. The 5b.3 plan below is kept only as the record of the design.
+- **The probe stays in the code**, off unless `OKTA_AGENT_CLIENT_SECRET` is set. Skylar deleted that secret on 2026-12-04, so sign-ins no longer run an exchange.
+- **Ticket runs with delegated grants stay on `/demo/`**, with the in-memory dev issuer, as today.
+
+**Open, Skylar's call:** the two ways on under "If it's b". Stopping 5b at sign-in changes no rule. Letting an Okta session use the dev issuer for tool grants changes the CLAUDE.md rule that an Okta session never builds one, so it needs Skylar's decision before any plan.
+
+## 5b.3 plan (not built: Okta's exchange isn't available in this org)
 
 5b.3 doesn't start until a probe logs `result granted`. The second probe answers questions 2 and 3, and the plan below assumes the token looks the way Okta documents it (`act.sub` = the agent app, `cid` = the agent app, `scp` = the one scope). If it doesn't, the parts marked **depends** change and come back for sign-off.
 
@@ -130,5 +143,5 @@ New Okta-facing fetches are checked against the Workers runtime, not just Node: 
 1. **Plan shape: signed off 2026-11-29.** Probe first, then policy, Okta runs, and the page, each phase verified before the next.
 2. **Token lifetime: decided 2026-11-29, option A** (sign-in tokens 15 minutes, grants 5 minutes). If the probe shows Okta doesn't apply a separate lifetime per grant type, this comes back for a decision.
 3. **Agent client authentication: signed off 2026-11-29, a client secret**, not `private_key_jwt`. `private_key_jwt` would be a second long-lived signing key in the Worker, which CLAUDE.md reserves for Skylar's decision. Okta's exchange guide shows a client secret over HTTP Basic.
-4. **Still open after the first probe (2026-12-04: Okta refused before issuing a token). If Okta's grant has no `act` claim:** accept `cid` plus the token-exchange grant as proof of the agent, or stop and look for another way. The first weakens what a grant proves, and the doc would say so.
+4. **Moot (2026-12-04): Okta issues no exchanged grant in this org.** Kept for the record. If Okta's grant has no `act` claim: accept `cid` plus the token-exchange grant as proof of the agent, or stop and look for another way. The first weakens what a grant proves, and the doc would say so.
 5. **The secret's name: signed off 2026-11-29.** `OKTA_AGENT_CLIENT_SECRET`, set only by Skylar.
