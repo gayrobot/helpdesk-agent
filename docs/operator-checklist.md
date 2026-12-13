@@ -33,7 +33,7 @@ None of this can start before the credits are on the account. Do it the day they
 - [ ] **Set a 90-day rotation reminder.** Calendar or 1Password (item → add an expiry date, which 1Password Watchtower then flags). Date = key creation + 90 days; a key made on 2026-11-18 is due on **2027-02-16**.
 - [ ] **Confirm the local tools are installed and unlocked.** Terminal: `op --version`, `op whoami` (sign in via the 1Password app integration), `gitleaks version`, `pre-commit install` in your main checkout.
 
-**Console UI:** workspace, spend limit, rate limits, key creation.
+**Console UI:** workspace, spend limit, rate limits, key creation. The Worker has its own workspace and key: section 1e.
 **1Password:** storing the key, expiry/rotation reminder, `op run` check.
 
 ## 1b. Before Phase 7: the Okta org (added 2026-11-24)
@@ -94,6 +94,51 @@ Step 5a of `docs/okta-demo-sign-in-plan.md`. The code is merged off: sign-in sta
 - [ ] **Deploy** from a merged, green `main` (Claude Code may, CLAUDE.md).
 - [ ] **First live sign-ins** at `https://hddemo.damiano.dev/signin/`: Jamie on the left (Demo IdP), then Morgan on the right (password). Expect each side to show "Signed in through Okta" with a token id, and the sign-in log to show both. Then try Casey on the left while still signed in as Jamie at Okta: if Okta answers as Jamie, the page must say "a different person" and refuse.
 - [ ] **Tell Claude Code what Okta sent** for a Demo IdP sign-in and for Morgan's password sign-in, so the admin check can use it. The page's sign-in log shows the ID token's `idp` and `amr` for each sign-in (the token itself never reaches the browser); Okta's System Log has the same. Don't paste a token anywhere.
+
+## 1e. Worker key: a service-account key in its own workspace (added 2026-12-12)
+
+The Worker can't use Workload Identity Federation (a Cloudflare Worker gets no platform OIDC identity), so it keeps an API key as a Worker secret. From now on that key is its own: a **service-account key** (not a legacy workspace key) with an **expiry**, scoped to a **workspace of its own with a monthly spend limit**. The secret keeps its name, `ANTHROPIC_API_KEY`, so no code reads it: the SDK does. Local commands (`ping`, `eval`, the Python CLI) keep the project key in `HelpDeskAgent`, so **don't delete that key** when the Worker moves.
+
+**Console (Skylar; creating a service-account key needs the organization admin role):**
+
+- [ ] **Create the workspace.** Settings → Workspaces → Create, e.g. `helpdesk-site`. Copy its `wrkspc_…` ID from the ID column (not secret; handy for usage checks).
+- [ ] **Set its monthly spend limit.** Spending → Spend limits → Workspace limits → pick the workspace → Set limit. Add an email notification below the limit. The Worker's own budget allows at most $5 a day (about $155 a month); a lower Console limit is fine as a backstop, but if it's hit first the site's answers fail until the month turns over or the limit is raised.
+- [ ] **Optional: workspace rate limits.** Spending → Rate limits → pick the workspace → Edit next to the model (`claude-sonnet-5-5`, plus `claude-haiku-5-5` if the site uses it).
+- [ ] **Create the service account.** Keys → Service accounts → Create, e.g. `helpdesk-worker`, organization role `developer`. Then **Add to workspace** → the new workspace. It needs no other workspace.
+- [ ] **Create the key.** Keys → API keys → Create key:
+  - **Linked account:** the service account (not yourself, and not "Not linked", which makes a legacy workspace key)
+  - **Scope:** the new workspace only, not the organization (an organization-scoped key would need an `anthropic-workspace-id` header on every request, which the Worker doesn't send)
+  - **Expiration:** 90 days, matching the project's rotation habit. It can't be changed afterwards; an expired key returns 401 and the site's answers fail. Anthropic emails the key's creator before it expires.
+  - **Name:** e.g. `helpdesk-worker-2026-12`
+- [ ] **Store it only in 1Password,** straight from the Console: vault `nerd shit`, new item `HelpDeskAgent-Worker`, field `credential`. Set the item's expiry to the key's, so Watchtower flags it too. Never in `.env.tpl`, a terminal, chat or file.
+
+**Check the new key before the Worker uses it (Skylar, or Claude Code when Skylar says so in the session):**
+
+- [ ] The reference resolves, without printing it:
+
+  ```bash
+  ANTHROPIC_API_KEY='op://nerd shit/HelpDeskAgent-Worker/credential' op run -- sh -c 'test -n "$ANTHROPIC_API_KEY" && echo key present'
+  ```
+
+- [ ] One real call with it (a fraction of a cent). Then Console → Usage, filtered to the new workspace, should show it:
+
+  ```bash
+  ANTHROPIC_API_KEY='op://nerd shit/HelpDeskAgent-Worker/credential' op run -- uv run helpdesk-agent ping
+  ```
+
+**Cut over (only after both checks pass):**
+
+- [ ] Put the new key on the Worker. `secret put` deploys at once with the code already live, so no code deploy is needed:
+
+  ```bash
+  ANTHROPIC_API_KEY='op://nerd shit/HelpDeskAgent-Worker/credential' op run -- sh -c 'cd web && printf %s "$ANTHROPIC_API_KEY" | npx wrangler secret put ANTHROPIC_API_KEY'
+  ```
+
+- [ ] **Confirm on the site:** with model calls on (Skylar's switch), ask one tier 1 question on `hddemo.damiano.dev`. It should answer, and Console → Usage for the new workspace should show the call.
+- [ ] **If it fails, roll back** by putting the project key back the same way (`op://nerd shit/HelpDeskAgent/credential` in place of the Worker item), then look at why.
+- [ ] Only once the site has answered on the new key: nothing is deleted. The old key stays, because local commands use it. Retiring or replacing it is a separate decision.
+
+**Rotation (before each expiry):** create a new key for the same service account and workspace, replace the `credential` field in `HelpDeskAgent-Worker`, run the two checks and the cut-over command again, confirm on the site, then delete the old service-account key in the Console.
 
 ## 2. GitHub hygiene
 

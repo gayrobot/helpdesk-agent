@@ -1,7 +1,7 @@
 /**
- * The public site's own spending limit (Phase 9). The site reuses the development API key
- * (Skylar's decision, 2026-11-26) and that workspace has no Console spend limit set, so
- * this ledger is the cap that matters. Rules:
+ * The public site's own spending limit (Phase 9). Since 2026-12-12 the site has its own
+ * service-account key in its own Console workspace, whose monthly spend limit is the outer
+ * cap. This ledger is the inner, daily one, and it's the one visitors meet first. Rules:
  *
  * - **Reserve the worst case before any model call.** A request reserves the most it could
  *   cost; it runs only if today's spent + reserved + that stays under the daily dollar cap.
