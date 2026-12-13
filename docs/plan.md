@@ -188,7 +188,7 @@ Decided 2026-11-25 (Skylar). The site is a proof of concept for reviewers, not a
 **Deploy, decided 2026-11-26 (Skylar):**
 - **Where:** the site is `hddemo.damiano.dev`, deployed by Claude Code from this machine with Skylar's wrangler login, and it ships tier by tier.
 - **Tier 1 first:** tier 1 goes live before Phase 8 finishes. Tier 2 follows identity I2–I4, and tier 3 waits for Okta (I5).
-- **The API key:** the site uses the project's one key (`HelpDeskAgent` in 1Password); there is no separate development key. That workspace has no Console spend limit, so the Worker's own budget is the cap.
+- **The API key:** the site used the project's one key (`HelpDeskAgent` in 1Password) until 2026-12-12. That workspace had no Console spend limit, so the Worker's own budget was the only cap. **Changed 2026-12-12 (Skylar):** the Worker has its own service-account key with an expiry (`HelpDeskAgent-Worker`), scoped to its own Console workspace with a monthly spend limit. A Worker gets no platform OIDC identity, so Workload Identity Federation isn't an option for it. Local runs keep `HelpDeskAgent`. Steps: `docs/operator-checklist.md`, "Worker key".
 
 **Tier 2 as built** (2026-11-27, `web/src/demo.ts`):
 - **Sign-in:** each side signs in through the session's dev issuer and holds its own token (`X-Helpdesk-Identity`). The left side can be any directory user outside `it-support`; the right side is Casey Nguyen or Theo Park. The server takes the side and persona from the token, never from the request body.
@@ -203,7 +203,7 @@ Decided 2026-11-25 (Skylar). The site is a proof of concept for reviewers, not a
 - **Cleanup:** each session's storage is deleted by an alarm 24 hours after its last use.
 
 **Cost controls.** On a site with no real data, spend is the real risk:
-- a separate Console workspace with a low spend limit (not used: the site shares the project's one key, so the Worker's budget is the cap)
+- a separate Console workspace with a monthly spend limit and a service-account key with an expiry (since 2026-12-12; until then the site shared the project's key and the Worker's budget was the only cap)
 - a cap on tickets per session, and limits per IP per day (tier 2: per visitor key, a salted hash of the IP)
 - Turnstile on tier 1, and on tier 2's session creation
 - `max_tokens` as today (tier 2: 2,000)
@@ -272,4 +272,4 @@ Considered and not planned, because nothing in this project gives them anything 
 
 ## Account setup (Skylar, by hand, before the live steps)
 
-Dedicated Console workspace with its own spend limit, a workspace-scoped key stored only in 1Password at `op://nerd shit/HelpDeskAgent/credential`, and a 90-day rotation reminder.
+Dedicated Console workspace with its own spend limit, a workspace-scoped key stored only in 1Password at `op://nerd shit/HelpDeskAgent/credential`, and a 90-day rotation reminder. The deployed Worker has its own key in its own workspace (since 2026-12-12): `docs/operator-checklist.md`, "Worker key".

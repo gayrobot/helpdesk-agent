@@ -13,7 +13,9 @@
   "preview_urls": false,
   // Locally the key comes only from the environment that `op run` sets: wrangler reads a
   // required secret from process.env. Never put it in .dev.vars or any other file.
-  // Secrets: the API key; MODEL_CALLS ("on" enables model calls, anything else or unset
+  // Secrets: the API key (a service-account key scoped to the Worker's own Console workspace,
+  // which has a monthly spend limit; the key has an expiry: docs/operator-checklist.md,
+  // "Worker key"); MODEL_CALLS ("on" enables model calls, anything else or unset
   // means off); the Turnstile widget's secret and site key (the site key isn't sensitive,
   // it's set the same way so the widget can be created after the Worker exists); the
   // salt for hashing visitor IPs.

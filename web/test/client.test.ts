@@ -149,6 +149,14 @@ test("ts_unit_tests_never_build_a_real_client", async () => {
   }
 });
 
+test("ts_worker_client_reads_key_only_from_env", async () => {
+  // The Worker's key is a Worker secret the SDK reads from the environment. Like the Node
+  // client, the Worker client never passes a key or a token itself.
+  const source = await readFile(new URL("../src/worker/anthropic.ts", import.meta.url), "utf8");
+  assert.match(source, /timeout: TIMEOUT_SECONDS \* 1000/);
+  assert.doesNotMatch(source, /apiKey|authToken|process\.env/);
+});
+
 test("ts_core_imports_only_sdk_types", async () => {
   for (const file of ["client.ts", "agent.ts"]) {
     const source = await readFile(new URL(`../src/${file}`, import.meta.url), "utf8");
